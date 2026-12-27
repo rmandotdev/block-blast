@@ -1,0 +1,8 @@
+{
+  "name": "block-blast",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun src/index.html"
+  }
+}
