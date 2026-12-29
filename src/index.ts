@@ -1,55 +1,12 @@
 import * as audio from "./lib/audio";
 import * as config from "./lib/config";
 import * as storage from "./lib/storage";
+import * as ui from "./lib/ui";
 
 function main() {
   /* =========================================================
-         1. SAFE STORAGE & AUDIO ENGINE (iOS 12+ SAFARI SAFE)
-         ========================================================= */
-
-  /* =========================================================
-         2. CONSTANTS, PALETTE & POLYOMINO CATALOG
-         ========================================================= */
-
-  // Precompute bounding dimensions for each shape
-  var TOTAL_SHAPE_WEIGHT = 0;
-  for (var sIdx = 0; sIdx < config.SHAPES.length; sIdx++) {
-    var sh = config.SHAPES[sIdx];
-    var maxX = 0,
-      maxY = 0;
-    for (var cIdx = 0; cIdx < sh.cells.length; cIdx++) {
-      if (sh.cells[cIdx][0] > maxX) maxX = sh.cells[cIdx][0];
-      if (sh.cells[cIdx][1] > maxY) maxY = sh.cells[cIdx][1];
-    }
-    sh.w = maxX + 1;
-    sh.h = maxY + 1;
-    TOTAL_SHAPE_WEIGHT += sh.weight;
-  }
-
-  /* =========================================================
          3. CANVAS & LAYOUT STATE
          ========================================================= */
-  var canvas = document.getElementById("game-canvas");
-  var ctx = canvas.getContext("2d", { alpha: true });
-  var canvasWrap = document.getElementById("canvas-wrap");
-
-  var scoreEl = document.getElementById("score-display");
-  var bestEl = document.getElementById("best-display");
-  var comboPillEl = document.getElementById("combo-pill");
-  var btnSound = document.getElementById("btn-sound");
-  var iconSoundOn = document.getElementById("icon-sound-on");
-  var iconSoundOff = document.getElementById("icon-sound-off");
-  var btnRestart = document.getElementById("btn-restart");
-
-  var gameOverOverlay = document.getElementById("gameover-overlay");
-  var finalScoreEl = document.getElementById("final-score");
-  var finalBestEl = document.getElementById("final-best");
-  var newBestBadge = document.getElementById("new-best-badge");
-  var btnPlayAgain = document.getElementById("btn-play-again");
-
-  var restartOverlay = document.getElementById("restart-overlay");
-  var btnCancelRestart = document.getElementById("btn-cancel-restart");
-  var btnConfirmRestart = document.getElementById("btn-confirm-restart");
 
   var layout = {
     width: 360,
@@ -117,7 +74,7 @@ function main() {
   var shakeIntensity = 0;
 
   /* =========================================================
-         5. CUSTOM CANVAS HELPERS (NO ctx.roundRect FOR iOS 12)
+         5. CUSTOM CANVAS HELPERS (NO ui.ctx.roundRect FOR iOS 12)
          ========================================================= */
   function roundRectPath(c, x, y, w, h, r) {
     var radius = r;
@@ -216,18 +173,18 @@ function main() {
          6. RESPONSIVE LAYOUT CALCULATION
          ========================================================= */
   function resizeLayout() {
-    var wrapW = canvasWrap.clientWidth || window.innerWidth;
-    var wrapH = canvasWrap.clientHeight || window.innerHeight - 64;
+    var wrapW = ui.canvasWrap.clientWidth || window.innerWidth;
+    var wrapH = ui.canvasWrap.clientHeight || window.innerHeight - 64;
 
     var dpr = Math.min(window.devicePixelRatio || 1, 2);
     layout.width = wrapW;
     layout.height = wrapH;
     layout.dpr = dpr;
 
-    canvas.width = Math.floor(wrapW * dpr);
-    canvas.height = Math.floor(wrapH * dpr);
-    canvas.style.width = wrapW + "px";
-    canvas.style.height = wrapH + "px";
+    ui.canvas.width = Math.floor(wrapW * dpr);
+    ui.canvas.height = Math.floor(wrapH * dpr);
+    ui.canvas.style.width = wrapW + "px";
+    ui.canvas.style.height = wrapH + "px";
 
     // Fit 8x8 board + 3-piece tray comfortably with zero scrolling
     var maxBoardW = Math.min(wrapW - 24, 440);
@@ -300,7 +257,11 @@ function main() {
     }
   }
 
-  function canPlaceShapeAt(shape, row: number, col: number) {
+  function canPlaceShapeAt(
+    shape: config.Shape,
+    row: number,
+    col: number,
+  ): boolean {
     var cells = shape.cells;
     for (var i = 0; i < cells.length; i++) {
       var nr = row + cells[i][1];
@@ -320,7 +281,7 @@ function main() {
     return true;
   }
 
-  function canShapeFitAnywhere(shape) {
+  function canShapeFitAnywhere(shape: config.Shape) {
     var maxR = config.GRID_SIZE - shape.h;
     var maxC = config.GRID_SIZE - shape.w;
     for (var r = 0; r <= maxR; r++) {
@@ -333,8 +294,8 @@ function main() {
     return false;
   }
 
-  function pickWeightedShape() {
-    var roll = Math.random() * TOTAL_SHAPE_WEIGHT;
+  function pickWeightedShape(): config.Shape {
+    var roll = Math.random() * config.TOTAL_SHAPE_WEIGHT;
     var acc = 0;
     for (var i = 0; i < config.SHAPES.length; i++) {
       acc += config.SHAPES[i].weight;
@@ -343,7 +304,7 @@ function main() {
     return config.SHAPES[0];
   }
 
-  function createTrayPiece(shape, slotIndex) {
+  function createTrayPiece(shape: config.Shape, slotIndex: number) {
     var colorIdx = Math.floor(Math.random() * config.BLOCK_COLORS.length);
     return {
       shape: shape,
@@ -639,20 +600,20 @@ function main() {
       bestScore = score;
       isNewBest = true;
       storage.setBestScore(bestScore);
-      bestEl.textContent = bestScore;
+      ui.bestEl.textContent = String(bestScore);
     }
-    scoreEl.classList.remove("bump");
+    ui.scoreEl.classList.remove("bump");
     // Force reflow for crisp CSS bump
-    void scoreEl.offsetWidth;
-    scoreEl.classList.add("bump");
+    void ui.scoreEl.offsetWidth;
+    ui.scoreEl.classList.add("bump");
   }
 
   function updateComboUI() {
     if (comboCount >= 2) {
-      comboPillEl.textContent = "COMBO x" + comboCount;
-      comboPillEl.classList.add("active");
+      ui.comboPillEl.textContent = "COMBO x" + comboCount;
+      ui.comboPillEl.classList.add("active");
     } else {
-      comboPillEl.classList.remove("active");
+      ui.comboPillEl.classList.remove("active");
     }
   }
 
@@ -694,7 +655,7 @@ function main() {
   }
 
   function spawnFloatingText(x, y, text, color, fontSize) {
-    // Clamp within canvas bounds
+    // Clamp within ui.canvas bounds
     var safeX = Math.max(70, Math.min(layout.width - 70, x));
     var safeY = Math.max(40, Math.min(layout.height - 60, y));
     floatingTexts.push({
@@ -712,7 +673,7 @@ function main() {
          10. INPUT HANDLING (TOUCH + MOUSE, iOS 12 SAFE)
          ========================================================= */
   function getCanvasPoint(clientX, clientY) {
-    var rect = canvas.getBoundingClientRect();
+    var rect = ui.canvas.getBoundingClientRect();
     return {
       x: clientX - rect.left,
       y: clientY - rect.top,
@@ -894,7 +855,7 @@ function main() {
   }
 
   // Touch Events (passive: false for iOS 12-14 Safari)
-  canvas.addEventListener(
+  ui.canvas.addEventListener(
     "touchstart",
     function (e) {
       e.preventDefault();
@@ -908,7 +869,7 @@ function main() {
     { passive: false },
   );
 
-  canvas.addEventListener(
+  ui.canvas.addEventListener(
     "touchmove",
     function (e) {
       e.preventDefault();
@@ -927,7 +888,7 @@ function main() {
     { passive: false },
   );
 
-  canvas.addEventListener(
+  ui.canvas.addEventListener(
     "touchend",
     function (e) {
       e.preventDefault();
@@ -942,7 +903,7 @@ function main() {
     { passive: false },
   );
 
-  canvas.addEventListener(
+  ui.canvas.addEventListener(
     "touchcancel",
     function (e) {
       e.preventDefault();
@@ -954,7 +915,7 @@ function main() {
   );
 
   // Mouse Events (Desktop)
-  canvas.addEventListener("mousedown", function (e) {
+  ui.canvas.addEventListener("mousedown", function (e) {
     if (e.button !== 0) return;
     audio.unlockAudio();
     var pt = getCanvasPoint(e.clientX, e.clientY);
@@ -976,11 +937,11 @@ function main() {
          11. HUD BUTTONS & MODALS
          ========================================================= */
   function updateSoundIcon() {
-    iconSoundOn.style.display = audio.getSoundEnabled() ? "block" : "none";
-    iconSoundOff.style.display = audio.getSoundEnabled() ? "none" : "block";
+    ui.iconSoundOn.style.display = audio.getSoundEnabled() ? "block" : "none";
+    ui.iconSoundOff.style.display = audio.getSoundEnabled() ? "none" : "block";
   }
 
-  btnSound.addEventListener("click", function () {
+  ui.btnSound.addEventListener("click", function () {
     const soundEnabled = audio.toggleSoundEnabled();
     updateSoundIcon();
     if (soundEnabled) {
@@ -989,39 +950,39 @@ function main() {
     }
   });
 
-  btnRestart.addEventListener("click", function () {
+  ui.btnRestart.addEventListener("click", function () {
     audio.unlockAudio();
     if (score > 0 && gameState === "playing") {
-      restartOverlay.classList.add("visible");
+      ui.restartOverlay.classList.add("visible");
     } else {
       startNewGame();
     }
   });
 
-  btnCancelRestart.addEventListener("click", function () {
-    restartOverlay.classList.remove("visible");
+  ui.btnCancelRestart.addEventListener("click", function () {
+    ui.restartOverlay.classList.remove("visible");
   });
 
-  btnConfirmRestart.addEventListener("click", function () {
-    restartOverlay.classList.remove("visible");
+  ui.btnConfirmRestart.addEventListener("click", function () {
+    ui.restartOverlay.classList.remove("visible");
     startNewGame();
   });
 
-  btnPlayAgain.addEventListener("click", function () {
-    gameOverOverlay.classList.remove("visible");
+  ui.btnPlayAgain.addEventListener("click", function () {
+    ui.gameOverOverlay.classList.remove("visible");
     startNewGame();
   });
 
   function showGameOver() {
     gameState = "gameover";
-    finalScoreEl.textContent = score;
-    finalBestEl.textContent = bestScore;
+    ui.finalScoreEl.textContent = String(score);
+    ui.finalBestEl.textContent = String(bestScore);
     if (isNewBest && score > 0) {
-      newBestBadge.classList.add("show");
+      ui.newBestBadge.classList.add("show");
     } else {
-      newBestBadge.classList.remove("show");
+      ui.newBestBadge.classList.remove("show");
     }
-    gameOverOverlay.classList.add("visible");
+    ui.gameOverOverlay.classList.add("visible");
   }
 
   function startNewGame() {
@@ -1040,8 +1001,8 @@ function main() {
     drag.active = false;
     drag.piece = null;
 
-    scoreEl.textContent = "0";
-    bestEl.textContent = bestScore;
+    ui.scoreEl.textContent = "0";
+    ui.bestEl.textContent = String(bestScore);
     updateComboUI();
     refillTray();
   }
@@ -1055,7 +1016,7 @@ function main() {
       var diff = score - displayScore;
       displayScore += Math.max(1, Math.ceil(diff * dt * 14));
       if (displayScore > score) displayScore = score;
-      scoreEl.textContent = displayScore;
+      ui.scoreEl.textContent = String(displayScore);
     }
 
     // Screen shake decay
@@ -1146,15 +1107,15 @@ function main() {
   }
 
   function render() {
-    ctx.save();
-    ctx.scale(layout.dpr, layout.dpr);
-    ctx.clearRect(0, 0, layout.width, layout.height);
+    ui.ctx.save();
+    ui.ctx.scale(layout.dpr, layout.dpr);
+    ui.ctx.clearRect(0, 0, layout.width, layout.height);
 
     // Apply subtle screen shake
     if (shakeTime > 0) {
       var sx = (Math.random() - 0.5) * 2 * shakeIntensity * (shakeTime / 0.22);
       var sy = (Math.random() - 0.5) * 2 * shakeIntensity * (shakeTime / 0.22);
-      ctx.translate(sx, sy);
+      ui.ctx.translate(sx, sy);
     }
 
     // 1. Draw 8x8 Board Container
@@ -1162,12 +1123,12 @@ function main() {
     var by = layout.boardY;
     var bs = layout.boardSize;
 
-    roundRectPath(ctx, bx, by, bs, bs, 16);
-    ctx.fillStyle = "#0e1526";
-    ctx.fill();
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.08)";
-    ctx.stroke();
+    roundRectPath(ui.ctx, bx, by, bs, bs, 16);
+    ui.ctx.fillStyle = "#0e1526";
+    ui.ctx.fill();
+    ui.ctx.lineWidth = 2;
+    ui.ctx.strokeStyle = "rgba(255, 255, 255, 0.08)";
+    ui.ctx.stroke();
 
     // Build lookup for line-clear preview highlight
     var previewRowMap = {};
@@ -1188,15 +1149,15 @@ function main() {
 
         // Empty recessed slot
         roundRectPath(
-          ctx,
+          ui.ctx,
           rect.x,
           rect.y,
           rect.size,
           rect.size,
           Math.max(3, rect.size * 0.16),
         );
-        ctx.fillStyle = "#18233d";
-        ctx.fill();
+        ui.ctx.fillStyle = "#18233d";
+        ui.ctx.fill();
 
         var inPreviewLine = previewRowMap[r] || previewColMap[c];
 
@@ -1208,7 +1169,7 @@ function main() {
           var drawColorIdx =
             inPreviewLine && drag.piece ? drag.piece.colorIdx : board[r][c];
           drawBevelBlock(
-            ctx,
+            ui.ctx,
             rect.x - offset,
             rect.y - offset,
             s,
@@ -1219,28 +1180,28 @@ function main() {
 
           if (inPreviewLine && drag.piece) {
             roundRectPath(
-              ctx,
+              ui.ctx,
               rect.x,
               rect.y,
               rect.size,
               rect.size,
               Math.max(3, rect.size * 0.16),
             );
-            ctx.fillStyle = "rgba(255, 255, 255, 0.25)";
-            ctx.fill();
+            ui.ctx.fillStyle = "rgba(255, 255, 255, 0.25)";
+            ui.ctx.fill();
           }
         } else if (inPreviewLine && drag.piece) {
           // Subtle glow on empty cells of a completing line
           roundRectPath(
-            ctx,
+            ui.ctx,
             rect.x,
             rect.y,
             rect.size,
             rect.size,
             Math.max(3, rect.size * 0.16),
           );
-          ctx.fillStyle = config.BLOCK_COLORS[drag.piece.colorIdx].glow;
-          ctx.fill();
+          ui.ctx.fillStyle = config.BLOCK_COLORS[drag.piece.colorIdx].glow;
+          ui.ctx.fill();
         }
       }
     }
@@ -1253,7 +1214,7 @@ function main() {
         var gc = drag.hoverCol + gCells[gi][0];
         var gRect = getCellRect(gr, gc);
         drawBevelBlock(
-          ctx,
+          ui.ctx,
           gRect.x,
           gRect.y,
           gRect.size,
@@ -1272,17 +1233,17 @@ function main() {
       var fSize = fRect.size * progress;
       var fOff = (fRect.size - fSize) * 0.5;
       roundRectPath(
-        ctx,
+        ui.ctx,
         fRect.x + fOff,
         fRect.y + fOff,
         fSize,
         fSize,
         Math.max(2, fSize * 0.2),
       );
-      ctx.fillStyle = "#ffffff";
-      ctx.globalAlpha = progress * 0.85;
-      ctx.fill();
-      ctx.globalAlpha = 1;
+      ui.ctx.fillStyle = "#ffffff";
+      ui.ctx.globalAlpha = progress * 0.85;
+      ui.ctx.fill();
+      ui.ctx.globalAlpha = 1;
     }
 
     // 5. Draw 3-Piece Tray
@@ -1305,10 +1266,10 @@ function main() {
     if (drag.active && drag.piece) {
       var dy = drag.curY - drag.liftOffset;
       // Soft drop shadow beneath lifted piece
-      ctx.save();
-      ctx.shadowColor = "rgba(0, 0, 0, 0.45)";
-      ctx.shadowBlur = 16;
-      ctx.shadowOffsetY = 10;
+      ui.ctx.save();
+      ui.ctx.shadowColor = "rgba(0, 0, 0, 0.45)";
+      ui.ctx.shadowBlur = 16;
+      ui.ctx.shadowOffsetY = 10;
       drawPieceCentered(
         drag.piece.shape,
         drag.piece.colorIdx,
@@ -1318,44 +1279,44 @@ function main() {
         0.96,
         false,
       );
-      ctx.restore();
+      ui.ctx.restore();
     }
 
     // 7. Draw Particles
     for (var pi = 0; pi < particles.length; pi++) {
       var part = particles[pi];
       var pAlpha = Math.max(0, part.life / part.maxLife);
-      ctx.save();
-      ctx.globalAlpha = pAlpha;
-      ctx.translate(part.x, part.y);
-      ctx.rotate(part.rot);
-      ctx.fillStyle = part.color;
+      ui.ctx.save();
+      ui.ctx.globalAlpha = pAlpha;
+      ui.ctx.translate(part.x, part.y);
+      ui.ctx.rotate(part.rot);
+      ui.ctx.fillStyle = part.color;
       var half = part.size * 0.5;
-      ctx.fillRect(-half, -half, part.size, part.size);
-      ctx.restore();
+      ui.ctx.fillRect(-half, -half, part.size, part.size);
+      ui.ctx.restore();
     }
 
     // 8. Draw Floating Callouts
     for (var fi = 0; fi < floatingTexts.length; fi++) {
       var ftxt = floatingTexts[fi];
       var tAlpha = Math.min(1, (ftxt.life / ftxt.maxLife) * 1.6);
-      ctx.save();
-      ctx.globalAlpha = tAlpha;
-      ctx.font =
+      ui.ctx.save();
+      ui.ctx.globalAlpha = tAlpha;
+      ui.ctx.font =
         "800 " +
         ftxt.fontSize +
         'px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.lineWidth = 4;
-      ctx.strokeStyle = "rgba(11, 16, 30, 0.85)";
-      ctx.strokeText(ftxt.text, ftxt.x, ftxt.y);
-      ctx.fillStyle = ftxt.color;
-      ctx.fillText(ftxt.text, ftxt.x, ftxt.y);
-      ctx.restore();
+      ui.ctx.textAlign = "center";
+      ui.ctx.textBaseline = "middle";
+      ui.ctx.lineWidth = 4;
+      ui.ctx.strokeStyle = "rgba(11, 16, 30, 0.85)";
+      ui.ctx.strokeText(ftxt.text, ftxt.x, ftxt.y);
+      ui.ctx.fillStyle = ftxt.color;
+      ui.ctx.fillText(ftxt.text, ftxt.x, ftxt.y);
+      ui.ctx.restore();
     }
 
-    ctx.restore();
+    ui.ctx.restore();
   }
 
   function drawPieceCentered(
@@ -1379,7 +1340,7 @@ function main() {
       var gx = shape.cells[i][0];
       var gy = shape.cells[i][1];
       drawBevelBlock(
-        ctx,
+        ui.ctx,
         startX + gx * step,
         startY + gy * step,
         cellS,
@@ -1414,7 +1375,7 @@ function main() {
   document.addEventListener(
     "touchmove",
     function (e) {
-      if (e.target === canvas || e.target === document.body) {
+      if (e.target === ui.canvas || e.target === document.body) {
         e.preventDefault();
       }
     },
