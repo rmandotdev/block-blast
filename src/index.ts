@@ -1,4 +1,5 @@
 import * as audio from "./lib/audio";
+import * as config from "./lib/config";
 import * as storage from "./lib/storage";
 
 function main() {
@@ -9,412 +10,11 @@ function main() {
   /* =========================================================
          2. CONSTANTS, PALETTE & POLYOMINO CATALOG
          ========================================================= */
-  var GRID_SIZE = 8;
-
-  // Vibrant glossy jewel-like Block Blast color palette
-  var BLOCK_COLORS = [
-    {
-      name: "coral",
-      main: "#ff5252",
-      light: "#ff8a80",
-      dark: "#c62828",
-      glow: "rgba(255, 82, 82, 0.55)",
-    },
-    {
-      name: "orange",
-      main: "#ff9800",
-      light: "#ffcc80",
-      dark: "#e65100",
-      glow: "rgba(255, 152, 0, 0.55)",
-    },
-    {
-      name: "yellow",
-      main: "#ffd600",
-      light: "#ffff8d",
-      dark: "#f9a825",
-      glow: "rgba(255, 214, 0, 0.55)",
-    },
-    {
-      name: "emerald",
-      main: "#00e676",
-      light: "#69f0ae",
-      dark: "#00a152",
-      glow: "rgba(0, 230, 118, 0.55)",
-    },
-    {
-      name: "cyan",
-      main: "#00e5ff",
-      light: "#84ffff",
-      dark: "#0097a7",
-      glow: "rgba(0, 229, 255, 0.55)",
-    },
-    {
-      name: "blue",
-      main: "#2979ff",
-      light: "#82b1ff",
-      dark: "#1565c0",
-      glow: "rgba(41, 121, 255, 0.55)",
-    },
-    {
-      name: "violet",
-      main: "#d500f9",
-      light: "#ea80fc",
-      dark: "#8e24aa",
-      glow: "rgba(213, 0, 249, 0.55)",
-    },
-  ];
-
-  // Authentic Block Blast polyomino shapes with relative weights
-  var SHAPES = [
-    // 1x1
-    { weight: 5, cells: [[0, 0]] },
-    // 1x2, 2x1
-    {
-      weight: 9,
-      cells: [
-        [0, 0],
-        [1, 0],
-      ],
-    },
-    {
-      weight: 9,
-      cells: [
-        [0, 0],
-        [0, 1],
-      ],
-    },
-    // 1x3, 3x1
-    {
-      weight: 10,
-      cells: [
-        [0, 0],
-        [1, 0],
-        [2, 0],
-      ],
-    },
-    {
-      weight: 10,
-      cells: [
-        [0, 0],
-        [0, 1],
-        [0, 2],
-      ],
-    },
-    // 1x4, 4x1
-    {
-      weight: 8,
-      cells: [
-        [0, 0],
-        [1, 0],
-        [2, 0],
-        [3, 0],
-      ],
-    },
-    {
-      weight: 8,
-      cells: [
-        [0, 0],
-        [0, 1],
-        [0, 2],
-        [0, 3],
-      ],
-    },
-    // 1x5, 5x1
-    {
-      weight: 5,
-      cells: [
-        [0, 0],
-        [1, 0],
-        [2, 0],
-        [3, 0],
-        [4, 0],
-      ],
-    },
-    {
-      weight: 5,
-      cells: [
-        [0, 0],
-        [0, 1],
-        [0, 2],
-        [0, 3],
-        [0, 4],
-      ],
-    },
-    // 2x2
-    {
-      weight: 12,
-      cells: [
-        [0, 0],
-        [1, 0],
-        [0, 1],
-        [1, 1],
-      ],
-    },
-    // 3x3
-    {
-      weight: 4,
-      cells: [
-        [0, 0],
-        [1, 0],
-        [2, 0],
-        [0, 1],
-        [1, 1],
-        [2, 1],
-        [0, 2],
-        [1, 2],
-        [2, 2],
-      ],
-    },
-    // 2x3, 3x2
-    {
-      weight: 6,
-      cells: [
-        [0, 0],
-        [1, 0],
-        [0, 1],
-        [1, 1],
-        [0, 2],
-        [1, 2],
-      ],
-    },
-    {
-      weight: 6,
-      cells: [
-        [0, 0],
-        [1, 0],
-        [2, 0],
-        [0, 1],
-        [1, 1],
-        [2, 1],
-      ],
-    },
-    // Small L-corners (2x2 minus 1 corner, 4 rotations)
-    {
-      weight: 8,
-      cells: [
-        [0, 0],
-        [0, 1],
-        [1, 1],
-      ],
-    },
-    {
-      weight: 8,
-      cells: [
-        [1, 0],
-        [0, 1],
-        [1, 1],
-      ],
-    },
-    {
-      weight: 8,
-      cells: [
-        [0, 0],
-        [1, 0],
-        [0, 1],
-      ],
-    },
-    {
-      weight: 8,
-      cells: [
-        [0, 0],
-        [1, 0],
-        [1, 1],
-      ],
-    },
-    // Large 3x3 L-corners (4 rotations)
-    {
-      weight: 4,
-      cells: [
-        [0, 0],
-        [0, 1],
-        [0, 2],
-        [1, 2],
-        [2, 2],
-      ],
-    },
-    {
-      weight: 4,
-      cells: [
-        [2, 0],
-        [2, 1],
-        [0, 2],
-        [1, 2],
-        [2, 2],
-      ],
-    },
-    {
-      weight: 4,
-      cells: [
-        [0, 0],
-        [1, 0],
-        [2, 0],
-        [0, 1],
-        [0, 2],
-      ],
-    },
-    {
-      weight: 4,
-      cells: [
-        [0, 0],
-        [1, 0],
-        [2, 0],
-        [2, 1],
-        [2, 2],
-      ],
-    },
-    // 3x2 / 2x3 L-shapes (all rotations)
-    {
-      weight: 6,
-      cells: [
-        [0, 0],
-        [0, 1],
-        [0, 2],
-        [1, 2],
-      ],
-    },
-    {
-      weight: 6,
-      cells: [
-        [1, 0],
-        [1, 1],
-        [1, 2],
-        [0, 2],
-      ],
-    },
-    {
-      weight: 6,
-      cells: [
-        [0, 0],
-        [1, 0],
-        [0, 1],
-        [0, 2],
-      ],
-    },
-    {
-      weight: 6,
-      cells: [
-        [0, 0],
-        [1, 0],
-        [1, 1],
-        [1, 2],
-      ],
-    },
-    {
-      weight: 6,
-      cells: [
-        [0, 0],
-        [1, 0],
-        [2, 0],
-        [0, 1],
-      ],
-    },
-    {
-      weight: 6,
-      cells: [
-        [0, 0],
-        [1, 0],
-        [2, 0],
-        [2, 1],
-      ],
-    },
-    {
-      weight: 6,
-      cells: [
-        [0, 1],
-        [1, 1],
-        [2, 1],
-        [0, 0],
-      ],
-    },
-    {
-      weight: 6,
-      cells: [
-        [0, 1],
-        [1, 1],
-        [2, 1],
-        [2, 0],
-      ],
-    },
-    // T-shapes (4 rotations)
-    {
-      weight: 6,
-      cells: [
-        [0, 0],
-        [1, 0],
-        [2, 0],
-        [1, 1],
-      ],
-    },
-    {
-      weight: 6,
-      cells: [
-        [1, 0],
-        [0, 1],
-        [1, 1],
-        [2, 1],
-      ],
-    },
-    {
-      weight: 6,
-      cells: [
-        [0, 0],
-        [0, 1],
-        [0, 2],
-        [1, 1],
-      ],
-    },
-    {
-      weight: 6,
-      cells: [
-        [1, 0],
-        [1, 1],
-        [1, 2],
-        [0, 1],
-      ],
-    },
-    // S and Z shapes (4 rotations)
-    {
-      weight: 5,
-      cells: [
-        [1, 0],
-        [2, 0],
-        [0, 1],
-        [1, 1],
-      ],
-    },
-    {
-      weight: 5,
-      cells: [
-        [0, 0],
-        [1, 0],
-        [1, 1],
-        [2, 1],
-      ],
-    },
-    {
-      weight: 5,
-      cells: [
-        [0, 0],
-        [0, 1],
-        [1, 1],
-        [1, 2],
-      ],
-    },
-    {
-      weight: 5,
-      cells: [
-        [1, 0],
-        [0, 1],
-        [1, 1],
-        [0, 2],
-      ],
-    },
-  ];
 
   // Precompute bounding dimensions for each shape
   var TOTAL_SHAPE_WEIGHT = 0;
-  for (var sIdx = 0; sIdx < SHAPES.length; sIdx++) {
-    var sh = SHAPES[sIdx];
+  for (var sIdx = 0; sIdx < config.SHAPES.length; sIdx++) {
+    var sh = config.SHAPES[sIdx];
     var maxX = 0,
       maxY = 0;
     for (var cIdx = 0; cIdx < sh.cells.length; cIdx++) {
@@ -537,7 +137,7 @@ function main() {
   }
 
   function drawBevelBlock(c, x, y, size, colorIdx, alpha, desaturate) {
-    var col = BLOCK_COLORS[colorIdx];
+    var col = config.BLOCK_COLORS[colorIdx];
     var r = Math.max(3, size * 0.17);
     var bevel = Math.max(2, size * 0.11);
 
@@ -640,7 +240,8 @@ function main() {
     var boardPad = Math.max(6, Math.floor(boardSize * 0.025));
     var innerSize = boardSize - boardPad * 2;
     var cellGap = Math.max(2, Math.floor(innerSize * 0.012));
-    var cellSize = (innerSize - cellGap * (GRID_SIZE - 1)) / GRID_SIZE;
+    var cellSize =
+      (innerSize - cellGap * (config.GRID_SIZE - 1)) / config.GRID_SIZE;
 
     // Vertically center the board + tray assembly
     var gapBetween = Math.max(12, Math.min(26, wrapH * 0.03));
@@ -687,10 +288,10 @@ function main() {
   function initBoard() {
     board = [];
     cellAnims = [];
-    for (var r = 0; r < GRID_SIZE; r++) {
+    for (var r = 0; r < config.GRID_SIZE; r++) {
       var row = [];
       var animRow = [];
-      for (var c = 0; c < GRID_SIZE; c++) {
+      for (var c = 0; c < config.GRID_SIZE; c++) {
         row.push(-1);
         animRow.push({ scale: 1 });
       }
@@ -699,12 +300,17 @@ function main() {
     }
   }
 
-  function canPlaceShapeAt(shape, row, col) {
+  function canPlaceShapeAt(shape, row: number, col: number) {
     var cells = shape.cells;
     for (var i = 0; i < cells.length; i++) {
       var nr = row + cells[i][1];
       var nc = col + cells[i][0];
-      if (nr < 0 || nr >= GRID_SIZE || nc < 0 || nc >= GRID_SIZE) {
+      if (
+        nr < 0 ||
+        nr >= config.GRID_SIZE ||
+        nc < 0 ||
+        nc >= config.GRID_SIZE
+      ) {
         return false;
       }
       if (board[nr][nc] !== -1) {
@@ -715,8 +321,8 @@ function main() {
   }
 
   function canShapeFitAnywhere(shape) {
-    var maxR = GRID_SIZE - shape.h;
-    var maxC = GRID_SIZE - shape.w;
+    var maxR = config.GRID_SIZE - shape.h;
+    var maxC = config.GRID_SIZE - shape.w;
     for (var r = 0; r <= maxR; r++) {
       for (var c = 0; c <= maxC; c++) {
         if (canPlaceShapeAt(shape, r, c)) {
@@ -730,15 +336,15 @@ function main() {
   function pickWeightedShape() {
     var roll = Math.random() * TOTAL_SHAPE_WEIGHT;
     var acc = 0;
-    for (var i = 0; i < SHAPES.length; i++) {
-      acc += SHAPES[i].weight;
-      if (roll <= acc) return SHAPES[i];
+    for (var i = 0; i < config.SHAPES.length; i++) {
+      acc += config.SHAPES[i].weight;
+      if (roll <= acc) return config.SHAPES[i];
     }
-    return SHAPES[0];
+    return config.SHAPES[0];
   }
 
   function createTrayPiece(shape, slotIndex) {
-    var colorIdx = Math.floor(Math.random() * BLOCK_COLORS.length);
+    var colorIdx = Math.floor(Math.random() * config.BLOCK_COLORS.length);
     return {
       shape: shape,
       colorIdx: colorIdx,
@@ -769,9 +375,9 @@ function main() {
 
     if (!anyFits) {
       var fittingShapes = [];
-      for (var s = 0; s < SHAPES.length; s++) {
-        if (canShapeFitAnywhere(SHAPES[s])) {
-          fittingShapes.push(SHAPES[s]);
+      for (var s = 0; s < config.SHAPES.length; s++) {
+        if (canShapeFitAnywhere(config.SHAPES[s])) {
+          fittingShapes.push(config.SHAPES[s]);
         }
       }
       if (fittingShapes.length > 0) {
@@ -829,9 +435,9 @@ function main() {
     var fullRows = [];
     var fullCols = [];
 
-    for (var r = 0; r < GRID_SIZE; r++) {
+    for (var r = 0; r < config.GRID_SIZE; r++) {
       var rowFull = true;
-      for (var c = 0; c < GRID_SIZE; c++) {
+      for (var c = 0; c < config.GRID_SIZE; c++) {
         if (board[r][c] === -1 && !tempSet[r + "," + c]) {
           rowFull = false;
           break;
@@ -840,9 +446,9 @@ function main() {
       if (rowFull) fullRows.push(r);
     }
 
-    for (var c2 = 0; c2 < GRID_SIZE; c2++) {
+    for (var c2 = 0; c2 < config.GRID_SIZE; c2++) {
       var colFull = true;
-      for (var r2 = 0; r2 < GRID_SIZE; r2++) {
+      for (var r2 = 0; r2 < config.GRID_SIZE; r2++) {
         if (board[r2][c2] === -1 && !tempSet[r2 + "," + c2]) {
           colFull = false;
           break;
@@ -870,9 +476,9 @@ function main() {
     var fullRows = [];
     var fullCols = [];
 
-    for (var r2 = 0; r2 < GRID_SIZE; r2++) {
+    for (var r2 = 0; r2 < config.GRID_SIZE; r2++) {
       var rowOk = true;
-      for (var c2 = 0; c2 < GRID_SIZE; c2++) {
+      for (var c2 = 0; c2 < config.GRID_SIZE; c2++) {
         if (board[r2][c2] === -1) {
           rowOk = false;
           break;
@@ -881,9 +487,9 @@ function main() {
       if (rowOk) fullRows.push(r2);
     }
 
-    for (var c3 = 0; c3 < GRID_SIZE; c3++) {
+    for (var c3 = 0; c3 < config.GRID_SIZE; c3++) {
       var colOk = true;
-      for (var r3 = 0; r3 < GRID_SIZE; r3++) {
+      for (var r3 = 0; r3 < config.GRID_SIZE; r3++) {
         if (board[r3][c3] === -1) {
           colOk = false;
           break;
@@ -906,13 +512,13 @@ function main() {
       var clearedMap = {};
       for (var ri = 0; ri < fullRows.length; ri++) {
         var fr = fullRows[ri];
-        for (var fc = 0; fc < GRID_SIZE; fc++) {
+        for (var fc = 0; fc < config.GRID_SIZE; fc++) {
           clearedMap[fr + "," + fc] = board[fr][fc];
         }
       }
       for (var ci = 0; ci < fullCols.length; ci++) {
         var fcol = fullCols[ci];
-        for (var frow = 0; frow < GRID_SIZE; frow++) {
+        for (var frow = 0; frow < config.GRID_SIZE; frow++) {
           clearedMap[frow + "," + fcol] = board[frow][fcol];
         }
       }
@@ -950,8 +556,8 @@ function main() {
 
       // Check All-Clear board bonus
       var boardEmpty = true;
-      for (var er = 0; er < GRID_SIZE; er++) {
-        for (var ec = 0; ec < GRID_SIZE; ec++) {
+      for (var er = 0; er < config.GRID_SIZE; er++) {
+        for (var ec = 0; ec < config.GRID_SIZE; ec++) {
           if (board[er][ec] !== -1) {
             boardEmpty = false;
             break;
@@ -1066,7 +672,7 @@ function main() {
     var rect = getCellRect(row, col);
     var cx = rect.x + rect.size * 0.5;
     var cy = rect.y + rect.size * 0.5;
-    var colObj = BLOCK_COLORS[colorIdx] || BLOCK_COLORS[0];
+    var colObj = config.BLOCK_COLORS[colorIdx] || config.BLOCK_COLORS[0];
 
     // 4 lightweight particles per cleared cell (keeps 60fps on iPhone 6s)
     for (var i = 0; i < 4; i++) {
@@ -1467,8 +1073,8 @@ function main() {
     }
 
     // Cell placement bounce recovery
-    for (var r = 0; r < GRID_SIZE; r++) {
-      for (var c = 0; c < GRID_SIZE; c++) {
+    for (var r = 0; r < config.GRID_SIZE; r++) {
+      for (var c = 0; c < config.GRID_SIZE; c++) {
         var ca = cellAnims[r][c];
         if (ca.scale > 1.001) {
           ca.scale += (1 - ca.scale) * Math.min(1, dt * 16);
@@ -1576,8 +1182,8 @@ function main() {
     }
 
     // 2. Draw Empty Slots & Placed Blocks
-    for (var r = 0; r < GRID_SIZE; r++) {
-      for (var c = 0; c < GRID_SIZE; c++) {
+    for (var r = 0; r < config.GRID_SIZE; r++) {
+      for (var c = 0; c < config.GRID_SIZE; c++) {
         var rect = getCellRect(r, c);
 
         // Empty recessed slot
@@ -1633,7 +1239,7 @@ function main() {
             rect.size,
             Math.max(3, rect.size * 0.16),
           );
-          ctx.fillStyle = BLOCK_COLORS[drag.piece.colorIdx].glow;
+          ctx.fillStyle = config.BLOCK_COLORS[drag.piece.colorIdx].glow;
           ctx.fill();
         }
       }
