@@ -1,98 +1,10 @@
+import * as audio from "./lib/audio";
+import * as storage from "./lib/storage";
+
 function main() {
   /* =========================================================
          1. SAFE STORAGE & AUDIO ENGINE (iOS 12+ SAFARI SAFE)
          ========================================================= */
-  var STORAGE_BEST_KEY = "blockblast_best_v1";
-  var STORAGE_SOUND_KEY = "blockblast_sound_v1";
-
-  function safeGetStorage(key, fallback) {
-    try {
-      var val = window.localStorage.getItem(key);
-      return val !== null ? val : fallback;
-    } catch (e) {
-      return fallback;
-    }
-  }
-
-  function safeSetStorage(key, value) {
-    try {
-      window.localStorage.setItem(key, String(value));
-    } catch (e) {
-      // Ignore in Safari Private Browsing
-    }
-  }
-
-  var soundEnabled = safeGetStorage(STORAGE_SOUND_KEY, "1") !== "0";
-  var audioCtx = null;
-
-  function unlockAudio() {
-    if (!soundEnabled) return;
-    try {
-      var AudioContextClass = window.AudioContext || window.webkitAudioContext;
-      if (!AudioContextClass) return;
-      if (!audioCtx) {
-        audioCtx = new AudioContextClass();
-      }
-      if (audioCtx.state === "suspended") {
-        audioCtx.resume();
-      }
-    } catch (e) {
-      // Audio not supported
-    }
-  }
-
-  function playTone(freq, type, duration, volume, delay, slideToFreq) {
-    if (!soundEnabled || !audioCtx) return;
-    try {
-      var now = audioCtx.currentTime + (delay || 0);
-      var osc = audioCtx.createOscillator();
-      var gain = audioCtx.createGain();
-      osc.type = type || "sine";
-      osc.frequency.setValueAtTime(freq, now);
-      if (slideToFreq) {
-        osc.frequency.exponentialRampToValueAtTime(slideToFreq, now + duration);
-      }
-      gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.linearRampToValueAtTime(volume || 0.12, now + 0.012);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
-      osc.connect(gain);
-      gain.connect(audioCtx.destination);
-      osc.start(now);
-      osc.stop(now + duration + 0.02);
-    } catch (e) {
-      // Ignore audio scheduling errors
-    }
-  }
-
-  var SFX = {
-    pickup: function () {
-      playTone(320, "sine", 0.07, 0.1, 0, 520);
-    },
-    place: function () {
-      playTone(180, "triangle", 0.08, 0.16, 0, 120);
-      playTone(420, "sine", 0.05, 0.07, 0.01, 300);
-    },
-    invalid: function () {
-      playTone(140, "sawtooth", 0.11, 0.08, 0, 95);
-    },
-    clear: function (lines, combo) {
-      // Rising pentatonic chime
-      var baseNotes = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66];
-      var count = Math.min(2 + lines, 5);
-      var shift = Math.min(combo, 3);
-      for (var i = 0; i < count; i++) {
-        var idx = Math.min(i + shift, baseNotes.length - 1);
-        playTone(baseNotes[idx], "sine", 0.24, 0.13, i * 0.055);
-        playTone(baseNotes[idx] * 2, "triangle", 0.16, 0.04, i * 0.055);
-      }
-    },
-    gameOver: function () {
-      var notes = [392.0, 349.23, 329.63, 261.63];
-      for (var i = 0; i < notes.length; i++) {
-        playTone(notes[i], "triangle", 0.26, 0.12, i * 0.13);
-      }
-    },
-  };
 
   /* =========================================================
          2. CONSTANTS, PALETTE & POLYOMINO CATALOG
@@ -567,13 +479,13 @@ function main() {
   var tray = [null, null, null];
   var score = 0;
   var displayScore = 0;
-  var bestScore = parseInt(safeGetStorage(STORAGE_BEST_KEY, "0"), 10) || 0;
+  var bestScore = storage.getBestScore();
   var isNewBest = false;
 
   var comboCount = 0;
   var movesSinceClear = 0; // Combo stays alive for up to 3 placements without a clear
 
-  var gameState = "playing"; // 'playing' | 'nomoves' | 'gameover'
+  var gameState: "playing" | "nomoves" | "gameover" = "playing"; // 'playing' | 'nomoves' | 'gameover'
   var noMovesTimer = 0;
 
   // Drag state
@@ -898,7 +810,7 @@ function main() {
         "#ff6b6b",
         26,
       );
-      SFX.gameOver();
+      audio.SFX.gameOver();
     }
   }
 
@@ -1102,13 +1014,13 @@ function main() {
         shakeIntensity = Math.min(8, 2.5 + totalLines * 1.4 + comboCount * 0.6);
       }
 
-      SFX.clear(totalLines, comboCount);
+      audio.SFX.clear(totalLines, comboCount);
     } else {
       movesSinceClear++;
       if (movesSinceClear >= 3) {
         comboCount = 0;
       }
-      SFX.place();
+      audio.SFX.place();
     }
 
     addScore(gained);
@@ -1120,7 +1032,7 @@ function main() {
     if (score > bestScore) {
       bestScore = score;
       isNewBest = true;
-      safeSetStorage(STORAGE_BEST_KEY, bestScore);
+      storage.setBestScore(bestScore);
       bestEl.textContent = bestScore;
     }
     scoreEl.classList.remove("bump");
@@ -1319,7 +1231,7 @@ function main() {
     drag.previewRows = [];
     drag.previewCols = [];
 
-    SFX.pickup();
+    audio.SFX.pickup();
     updateDragHover();
   }
 
@@ -1363,7 +1275,7 @@ function main() {
       piece.targetScale = layout.trayScale;
       piece.returning = true;
       tray[slotIdx] = piece;
-      SFX.invalid();
+      audio.SFX.invalid();
     }
 
     drag.active = false;
@@ -1380,7 +1292,7 @@ function main() {
     "touchstart",
     function (e) {
       e.preventDefault();
-      unlockAudio();
+      audio.unlockAudio();
       if (e.changedTouches.length > 0 && !drag.active) {
         var t = e.changedTouches[0];
         var pt = getCanvasPoint(t.clientX, t.clientY);
@@ -1438,7 +1350,7 @@ function main() {
   // Mouse Events (Desktop)
   canvas.addEventListener("mousedown", function (e) {
     if (e.button !== 0) return;
-    unlockAudio();
+    audio.unlockAudio();
     var pt = getCanvasPoint(e.clientX, e.clientY);
     startDrag(pt.x, pt.y, false, null);
   });
@@ -1458,22 +1370,21 @@ function main() {
          11. HUD BUTTONS & MODALS
          ========================================================= */
   function updateSoundIcon() {
-    iconSoundOn.style.display = soundEnabled ? "block" : "none";
-    iconSoundOff.style.display = soundEnabled ? "none" : "block";
+    iconSoundOn.style.display = audio.getSoundEnabled() ? "block" : "none";
+    iconSoundOff.style.display = audio.getSoundEnabled() ? "none" : "block";
   }
 
   btnSound.addEventListener("click", function () {
-    soundEnabled = !soundEnabled;
-    safeSetStorage(STORAGE_SOUND_KEY, soundEnabled ? "1" : "0");
+    const soundEnabled = audio.toggleSoundEnabled();
     updateSoundIcon();
     if (soundEnabled) {
-      unlockAudio();
-      SFX.pickup();
+      audio.unlockAudio();
+      audio.SFX.pickup();
     }
   });
 
   btnRestart.addEventListener("click", function () {
-    unlockAudio();
+    audio.unlockAudio();
     if (score > 0 && gameState === "playing") {
       restartOverlay.classList.add("visible");
     } else {
