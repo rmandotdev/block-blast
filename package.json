@@ -5,6 +5,8 @@
   "scripts": {
     "format": "bun fmt",
     "dev": "bun src/index.html",
-    "build": "bun build --compile --target=browser --minify ./src/index.html --outdir=dist"
+    "build": "bun run --sequential build:html build:public",
+    "build:html": "bun build --compile --target=browser --minify ./src/index.html --outdir=dist",
+    "build:public": "bun -e \"import { cpSync } from 'node:fs'; cpSync('public', 'dist', { recursive: true });\""
   }
 }

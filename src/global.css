@@ -1,0 +1,369 @@
+/* =========================================================
+       STRICT iOS 12-14 SAFARI COMPATIBLE STYLES
+       - No dvh/svh, no flexbox gap, no aspect-ratio, no backdrop-filter
+       ========================================================= */
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-color: #131a2e;
+  background-image: linear-gradient(180deg, #1c2640 0%, #131a2e 100%);
+  font-family:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial,
+    sans-serif;
+  color: #ffffff;
+  touch-action: none;
+}
+
+#app {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  overflow: hidden;
+}
+
+/* Top HUD Bar */
+#hud {
+  width: 100%;
+  max-width: 500px;
+  height: 64px;
+  padding: 8px 16px 4px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+  z-index: 5;
+}
+
+.hud-left {
+  display: flex;
+  align-items: center;
+  min-width: 90px;
+}
+
+.best-box {
+  display: flex;
+  align-items: center;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 14px;
+  padding: 5px 10px;
+}
+
+.crown-icon {
+  width: 18px;
+  height: 18px;
+  margin-right: 6px;
+  flex-shrink: 0;
+}
+
+.best-val {
+  font-size: 16px;
+  font-weight: 700;
+  color: #ffd166;
+  letter-spacing: 0.3px;
+}
+
+.hud-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+}
+
+#score-display {
+  font-size: 32px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: 0.5px;
+  color: #ffffff;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+  transition: transform 0.12s ease-out;
+}
+
+#score-display.bump {
+  transform: scale(1.14);
+}
+
+#combo-pill {
+  margin-top: 3px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.8px;
+  color: #131a2e;
+  background: linear-gradient(90deg, #ffd166, #ff9f43);
+  padding: 2px 8px;
+  border-radius: 10px;
+  opacity: 0;
+  transform: scale(0.8);
+  transition:
+    opacity 0.2s ease,
+    transform 0.2s ease;
+}
+
+#combo-pill.active {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.hud-right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 90px;
+}
+
+.icon-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.09);
+  color: #e2e8f0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  margin-left: 8px;
+  outline: none;
+  transition:
+    background 0.15s ease,
+    transform 0.1s ease;
+}
+
+.icon-btn:active {
+  transform: scale(0.92);
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.icon-btn svg {
+  width: 20px;
+  height: 20px;
+  fill: currentColor;
+}
+
+/* Main Canvas Container */
+#canvas-wrap {
+  position: relative;
+  width: 100%;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+#game-canvas {
+  display: block;
+  touch-action: none;
+}
+
+/* Overlays (Game Over & Restart Confirmation) */
+.overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(11, 16, 30, 0.82);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  z-index: 20;
+  padding: 20px;
+  opacity: 0;
+  transition: opacity 0.22s ease;
+}
+
+.overlay.visible {
+  display: flex;
+  opacity: 1;
+}
+
+.modal-card {
+  width: 100%;
+  max-width: 330px;
+  background: linear-gradient(180deg, #233052 0%, #18223a 100%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 24px;
+  padding: 28px 24px 24px 24px;
+  text-align: center;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+  transform: scale(0.92);
+  transition: transform 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.15);
+}
+
+.overlay.visible .modal-card {
+  transform: scale(1);
+}
+
+.modal-title {
+  margin: 0 0 8px 0;
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  color: #ffffff;
+}
+
+.modal-subtitle {
+  margin: 0 0 20px 0;
+  font-size: 14px;
+  color: #94a3b8;
+}
+
+.new-best-badge {
+  display: none;
+  margin: 0 auto 12px auto;
+  padding: 4px 14px;
+  border-radius: 14px;
+  background: linear-gradient(90deg, #ffd166, #ff9f43);
+  color: #131a2e;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  width: fit-content;
+}
+
+.new-best-badge.show {
+  display: inline-block;
+}
+
+.score-summary {
+  background: rgba(12, 18, 34, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 16px;
+  padding: 16px;
+  margin-bottom: 22px;
+}
+
+.score-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 4px;
+}
+
+.score-row + .score-row {
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  margin-top: 6px;
+  padding-top: 12px;
+}
+
+.score-label {
+  font-size: 14px;
+  font-weight: 600;
+  color: #94a3b8;
+}
+
+.score-num {
+  font-size: 24px;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.score-num.gold {
+  color: #ffd166;
+}
+
+.btn-primary {
+  width: 100%;
+  padding: 15px 20px;
+  border: none;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #38ef7d 0%, #11998e 100%);
+  color: #ffffff;
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(17, 153, 142, 0.45);
+  outline: none;
+  transition:
+    transform 0.1s ease,
+    filter 0.15s ease;
+}
+
+.btn-primary:active {
+  transform: scale(0.96);
+  filter: brightness(0.95);
+}
+
+.btn-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.btn-secondary {
+  flex: 1;
+  padding: 13px 16px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #e2e8f0;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+  margin-right: 10px;
+  outline: none;
+}
+
+.btn-secondary:active {
+  transform: scale(0.96);
+}
+
+.btn-danger {
+  flex: 1;
+  padding: 13px 16px;
+  border: none;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #ff6b6b 0%, #ee5253 100%);
+  color: #ffffff;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+  outline: none;
+}
+
+.btn-danger:active {
+  transform: scale(0.96);
+}
+
+/* Compact HUD for very small screens like iPhone SE 1st Gen (320x568) */
+@media (max-height: 600px) {
+  #hud {
+    height: 54px;
+    padding: 4px 12px 2px 12px;
+  }
+  #score-display {
+    font-size: 26px;
+  }
+  .icon-btn {
+    width: 36px;
+    height: 36px;
+  }
+}
