@@ -6,10 +6,15 @@
 
   "assets": {
     "directory": "./src",
-    "not_found_handling": "404-page"
+    "not_found_handling": "404-page",
+  },
+
+  "build": {
+    "command": "bun run build",
+    "cwd": ".",
   },
 
   "previews": {},
 
-  "observability": { "logs": { "enabled": true } }
+  "observability": { "logs": { "enabled": true } },
 }
