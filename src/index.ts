@@ -10,7 +10,7 @@ import {
   getCellRect,
   roundRectPath,
 } from "./lib/render";
-import { addScore, getScoreState, resetScore } from "./lib/score";
+import { session } from "./lib/score";
 import * as ui from "./lib/ui";
 
 interface ClearFlash {
@@ -35,6 +35,17 @@ interface Particle {
 }
 
 function main() {
+  function addScore(points: number) {
+    if (session.addScore(points)) {
+      ui.bestEl.textContent = String(session.bestScore);
+    }
+
+    ui.scoreEl.classList.remove("bump");
+    // Force reflow for crisp CSS bump
+    void ui.scoreEl.offsetWidth;
+    ui.scoreEl.classList.add("bump");
+  }
+
   /* =========================================================
          4. GAME STATE
          ========================================================= */
@@ -60,11 +71,10 @@ function main() {
   function updateTrayFitStatus() {
     var remaining = 0;
     var anyCanFit = false;
-    for (var i = 0; i < 3; i++) {
-      const tp = board.tray[i];
+    for (const tp of board.tray) {
       if (tp) {
         remaining++;
-        tp.canFit = board.canShapeFitAnywhere(tp.shape);
+        tp.canFit = session.gameBoard.canShapeFitAnywhere(tp.shape);
         if (tp.canFit) anyCanFit = true;
       }
     }
@@ -493,7 +503,7 @@ function main() {
 
   ui.btnRestart.addEventListener("click", function () {
     audio.unlockAudio();
-    if (getScoreState().score > 0 && getGameState() === "playing") {
+    if (session.score > 0 && getGameState() === "playing") {
       ui.restartOverlay.classList.add("visible");
     } else {
       startNewGame();
@@ -516,7 +526,7 @@ function main() {
 
   function showGameOver() {
     setGameState("gameover");
-    const { bestScore, isNewBest, score } = getScoreState();
+    const { bestScore, isNewBest, score } = session;
     ui.finalScoreEl.textContent = String(score);
     ui.finalBestEl.textContent = String(bestScore);
     if (isNewBest && score > 0) {
@@ -529,7 +539,7 @@ function main() {
 
   function startNewGame() {
     board.initBoard();
-    resetScore();
+    session.newGame();
     displayScore = 0;
     comboCount = 0;
     movesSinceClear = 0;
@@ -543,7 +553,7 @@ function main() {
     drag.state.piece = null;
 
     ui.scoreEl.textContent = "0";
-    ui.bestEl.textContent = String(getScoreState().bestScore);
+    ui.bestEl.textContent = String(session.bestScore);
     ui.updateComboUI(comboCount);
     board.refillTray();
     updateTrayFitStatus();
@@ -553,7 +563,7 @@ function main() {
          12. UPDATE & RENDER LOOP (60FPS)
          ========================================================= */
   function update(dt: number): void {
-    const { score } = getScoreState();
+    const { score } = session;
     // Smooth score count-up
     if (displayScore < score) {
       var diff = score - displayScore;

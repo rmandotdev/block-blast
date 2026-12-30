@@ -1,6 +1,7 @@
 import type { TrayPiece } from "./board";
-import { canPlaceShapeAt, computePotentialClears, tray } from "./board";
+import { computePotentialClears, tray } from "./board";
 import * as layout from "./layout";
+import { session } from "./score";
 
 interface DragState {
   active: boolean;
@@ -63,7 +64,7 @@ export function updateDragHover() {
   let snapRow = Math.round(rawRow);
 
   let valid = false;
-  if (canPlaceShapeAt(shape, snapRow, snapCol)) {
+  if (session.gameBoard.canPlaceShapeAt(shape, snapRow, snapCol)) {
     valid = true;
   } else {
     // Forgiving 0.45-cell magnetic snap check on immediate neighbors
@@ -77,7 +78,7 @@ export function updateDragHover() {
     for (const offset of offsets) {
       const nr = snapRow + offset[0];
       const nc = snapCol + offset[1];
-      if (canPlaceShapeAt(shape, nr, nc)) {
+      if (session.gameBoard.canPlaceShapeAt(shape, nr, nc)) {
         const dist = Math.sqrt(
           (nr - rawRow) * (nr - rawRow) + (nc - rawCol) * (nc - rawCol),
         );
