@@ -6,14 +6,10 @@ export const canvasWrap = document.getElementById("canvas-wrap") as HTMLElement;
 
 export const scoreEl = document.getElementById("score-display") as HTMLElement;
 export const bestEl = document.getElementById("best-display") as HTMLElement;
-export const comboPillEl = document.getElementById("combo-pill") as HTMLElement;
+const comboPillEl = document.getElementById("combo-pill") as HTMLElement;
 export const btnSound = document.getElementById("btn-sound") as HTMLElement;
-export const iconSoundOn = document.getElementById(
-  "icon-sound-on",
-) as HTMLElement;
-export const iconSoundOff = document.getElementById(
-  "icon-sound-off",
-) as HTMLElement;
+const iconSoundOn = document.getElementById("icon-sound-on") as HTMLElement;
+const iconSoundOff = document.getElementById("icon-sound-off") as HTMLElement;
 export const btnRestart = document.getElementById("btn-restart") as HTMLElement;
 
 export const gameOverOverlay = document.getElementById(
@@ -52,4 +48,9 @@ export function updateComboUI(comboCount: number) {
   } else {
     comboPillEl.classList.remove("active");
   }
+}
+
+export function getCanvasPoint(clientX: number, clientY: number) {
+  const rect = canvas.getBoundingClientRect();
+  return { x: clientX - rect.left, y: clientY - rect.top };
 }

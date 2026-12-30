@@ -2,6 +2,7 @@ import * as audio from "./lib/audio";
 import * as board from "./lib/board";
 import * as config from "./lib/config";
 import * as drag from "./lib/drag";
+import { getGameState, setGameState } from "./lib/game-state";
 import * as layout from "./lib/layout";
 import {
   drawBevelBlock,
@@ -43,7 +44,6 @@ function main() {
   var comboCount = 0;
   var movesSinceClear = 0; // Combo stays alive for up to 3 placements without a clear
 
-  var gameState: "playing" | "nomoves" | "gameover" = "playing"; // 'playing' | 'nomoves' | 'gameover'
   var noMovesTimer = 0;
 
   // Visual effects
@@ -69,8 +69,8 @@ function main() {
       }
     }
 
-    if (remaining > 0 && !anyCanFit && gameState === "playing") {
-      gameState = "nomoves";
+    if (remaining > 0 && !anyCanFit && getGameState() === "playing") {
+      setGameState("nomoves");
       noMovesTimer = 1.15;
       spawnFloatingText(
         layout.state.boardX + layout.state.boardSize * 0.5,
@@ -322,43 +322,6 @@ function main() {
   /* =========================================================
          10. INPUT HANDLING (TOUCH + MOUSE, iOS 12 SAFE)
          ========================================================= */
-  function getCanvasPoint(clientX: number, clientY: number) {
-    const rect = ui.canvas.getBoundingClientRect();
-    return { x: clientX - rect.left, y: clientY - rect.top };
-  }
-
-  function findTraySlotHit(px: number, py: number) {
-    // Generous hitbox across the entire board.tray area
-    if (
-      py < layout.state.trayY - 18 ||
-      py > layout.state.trayY + layout.state.trayH + 40
-    ) {
-      return -1;
-    }
-    var slotW = layout.state.boardSize / 3;
-    var relX = px - layout.state.boardX;
-    var idx = Math.floor(relX / slotW);
-    if (idx < 0) idx = 0;
-    if (idx > 2) idx = 2;
-
-    if (board.tray[idx] && !board.tray[idx].returning) {
-      return idx;
-    }
-    // Fallback: check nearest available slot within generous distance
-    var bestIdx = -1;
-    var bestDist = 85;
-    for (var i = 0; i < 3; i++) {
-      if (!board.tray[i] || board.tray[i].returning) continue;
-      var dx = px - layout.state.slotCenters[i]!.x;
-      var dy = py - layout.state.slotCenters[i]!.y;
-      var d = Math.sqrt(dx * dx + dy * dy);
-      if (d < bestDist) {
-        bestDist = d;
-        bestIdx = i;
-      }
-    }
-    return bestIdx;
-  }
 
   function startDrag(
     px: number,
@@ -366,8 +329,8 @@ function main() {
     isTouch: boolean,
     touchId: number | null,
   ) {
-    if (gameState !== "playing" || drag.state.active) return;
-    var slotIdx = findTraySlotHit(px, py);
+    if (getGameState() !== "playing" || drag.state.active) return;
+    var slotIdx = drag.findTraySlotHit(px, py);
     if (slotIdx === -1) return;
 
     var piece = board.tray[slotIdx]!;
@@ -447,7 +410,7 @@ function main() {
       audio.unlockAudio();
       if (e.changedTouches.length > 0 && !drag.state.active) {
         var t = e.changedTouches[0]!;
-        var pt = getCanvasPoint(t.clientX, t.clientY);
+        var pt = ui.getCanvasPoint(t.clientX, t.clientY);
         startDrag(pt.x, pt.y, true, t.identifier);
       }
     },
@@ -461,7 +424,7 @@ function main() {
       if (!drag.state.active || !drag.state.isTouch) return;
       for (const ct of e.changedTouches) {
         if (ct.identifier === drag.state.touchId) {
-          var pt = getCanvasPoint(ct.clientX, ct.clientY);
+          var pt = ui.getCanvasPoint(ct.clientX, ct.clientY);
           drag.moveDrag(pt.x, pt.y);
           break;
         }
@@ -500,13 +463,13 @@ function main() {
   ui.canvas.addEventListener("mousedown", function (e) {
     if (e.button !== 0) return;
     audio.unlockAudio();
-    var pt = getCanvasPoint(e.clientX, e.clientY);
+    var pt = ui.getCanvasPoint(e.clientX, e.clientY);
     startDrag(pt.x, pt.y, false, null);
   });
 
   window.addEventListener("mousemove", function (e) {
     if (!drag.state.active || drag.state.isTouch) return;
-    var pt = getCanvasPoint(e.clientX, e.clientY);
+    var pt = ui.getCanvasPoint(e.clientX, e.clientY);
     drag.moveDrag(pt.x, pt.y);
   });
 
@@ -530,7 +493,7 @@ function main() {
 
   ui.btnRestart.addEventListener("click", function () {
     audio.unlockAudio();
-    if (getScoreState().score > 0 && gameState === "playing") {
+    if (getScoreState().score > 0 && getGameState() === "playing") {
       ui.restartOverlay.classList.add("visible");
     } else {
       startNewGame();
@@ -552,7 +515,7 @@ function main() {
   });
 
   function showGameOver() {
-    gameState = "gameover";
+    setGameState("gameover");
     const { bestScore, isNewBest, score } = getScoreState();
     ui.finalScoreEl.textContent = String(score);
     ui.finalBestEl.textContent = String(bestScore);
@@ -570,7 +533,7 @@ function main() {
     displayScore = 0;
     comboCount = 0;
     movesSinceClear = 0;
-    gameState = "playing";
+    setGameState("playing");
     noMovesTimer = 0;
     particles = [];
     floatingTexts = [];
@@ -606,7 +569,7 @@ function main() {
     }
 
     // No moves beat before Game Over overlay
-    if (gameState === "nomoves") {
+    if (getGameState() === "nomoves") {
       noMovesTimer -= dt;
       if (noMovesTimer <= 0) {
         showGameOver();
@@ -616,7 +579,7 @@ function main() {
     // Cell placement bounce recovery
     for (var r = 0; r < config.GRID_SIZE; r++) {
       for (var c = 0; c < config.GRID_SIZE; c++) {
-        var ca = board.cellAnims[r][c];
+        var ca = board.cellAnims[r]![c]!;
         if (ca.scale > 1.001) {
           ca.scale += (1 - ca.scale) * Math.min(1, dt * 16);
           if (Math.abs(ca.scale - 1) < 0.005) ca.scale = 1;

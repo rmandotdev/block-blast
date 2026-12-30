@@ -1,5 +1,5 @@
 import type { TrayPiece } from "./board";
-import { canPlaceShapeAt, computePotentialClears } from "./board";
+import { canPlaceShapeAt, computePotentialClears, tray } from "./board";
 import * as layout from "./layout";
 
 interface DragState {
@@ -113,4 +113,38 @@ export function moveDrag(px: number, py: number) {
   state.curX = px;
   state.curY = py;
   updateDragHover();
+}
+
+export function findTraySlotHit(px: number, py: number): number {
+  // Generous hitbox across the entire tray area
+  if (
+    py < layout.state.trayY - 18 ||
+    py > layout.state.trayY + layout.state.trayH + 40
+  ) {
+    return -1;
+  }
+  const slotW = layout.state.boardSize / 3;
+  const relX = px - layout.state.boardX;
+  let idx = Math.floor(relX / slotW);
+  if (idx < 0) idx = 0;
+  if (idx > 2) idx = 2;
+  const t = tray[idx];
+  if (t && !t.returning) {
+    return idx;
+  }
+  // Fallback: check nearest available slot within generous distance
+  let bestIdx = -1;
+  let bestDist = 85;
+  for (let i = 0; i < 3; i++) {
+    const t = tray[i];
+    if (!t || t.returning) continue;
+    const dx = px - layout.state.slotCenters[i]!.x;
+    const dy = py - layout.state.slotCenters[i]!.y;
+    const d = Math.sqrt(dx * dx + dy * dy);
+    if (d < bestDist) {
+      bestDist = d;
+      bestIdx = i;
+    }
+  }
+  return bestIdx;
 }
