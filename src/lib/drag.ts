@@ -1,12 +1,11 @@
-import type { TrayPiece } from "./board";
-import { computePotentialClears, tray } from "./board";
+import { tray, type TrayPieceView } from "./board";
 import * as layout from "./layout";
-import { session } from "./score";
+import { session } from "./session";
 
 interface DragState {
   active: boolean;
   slotIndex: number;
-  piece: TrayPiece | null;
+  piece: TrayPieceView | null;
   isTouch: boolean;
   touchId: number | null;
   pointerX: number;
@@ -96,7 +95,11 @@ export function updateDragHover() {
   if (valid) {
     state.hoverRow = snapRow;
     state.hoverCol = snapCol;
-    const clears = computePotentialClears(shape, snapRow, snapCol);
+    const clears = session.gameBoard.computePotentialClears(
+      shape,
+      snapRow,
+      snapCol,
+    );
     state.previewRows = clears.rows;
     state.previewCols = clears.cols;
   } else {

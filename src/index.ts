@@ -2,7 +2,6 @@ import * as audio from "./lib/audio";
 import * as board from "./lib/board";
 import * as config from "./lib/config";
 import * as drag from "./lib/drag";
-import { getGameState, setGameState } from "./lib/game-state";
 import * as layout from "./lib/layout";
 import {
   drawBevelBlock,
@@ -10,7 +9,7 @@ import {
   getCellRect,
   roundRectPath,
 } from "./lib/render";
-import { session } from "./lib/score";
+import { session } from "./lib/session";
 import * as ui from "./lib/ui";
 
 interface ClearFlash {
@@ -68,19 +67,11 @@ function main() {
          7. BOARD LOGIC & SMART PIECE GENERATOR
          ========================================================= */
 
-  function updateTrayFitStatus() {
-    var remaining = 0;
-    var anyCanFit = false;
-    for (const tp of board.tray) {
-      if (tp) {
-        remaining++;
-        tp.canFit = session.gameBoard.canShapeFitAnywhere(tp.shape);
-        if (tp.canFit) anyCanFit = true;
-      }
-    }
+  function updateTrayFitStatus(resetAnim = false) {
+    const { remaining, anyCanFit } = board.syncTrayFromEngine(resetAnim);
 
-    if (remaining > 0 && !anyCanFit && getGameState() === "playing") {
-      setGameState("nomoves");
+    if (remaining > 0 && !anyCanFit && session.gameState === "playing") {
+      session.gameState = "nomoves";
       noMovesTimer = 1.15;
       spawnFloatingText(
         layout.state.boardX + layout.state.boardSize * 0.5,
@@ -97,13 +88,13 @@ function main() {
          8. PLACEMENT, LINE CLEARS, COMBOS & SCORING
          ========================================================= */
 
-  function placePiece(piece: board.TrayPiece, row: number, col: number) {
+  function placePiece(piece: board.TrayPieceView, row: number, col: number) {
     var cells = piece.shape.cells;
     for (const cell of cells) {
       var r = row + cell[1];
       var c = col + cell[0];
-      board.board[r][c] = piece.colorIdx;
-      board.cellAnims[r][c].scale = 1.24; // Snap bounce
+      session.gameBoard.board[r]![c] = piece.colorIdx;
+      board.cellAnims[r]![c]!.scale = 1.24; // Snap bounce
     }
 
     // Base placement points (+1 per block cell)
@@ -116,7 +107,7 @@ function main() {
     for (var r2 = 0; r2 < config.GRID_SIZE; r2++) {
       var rowOk = true;
       for (var c2 = 0; c2 < config.GRID_SIZE; c2++) {
-        if (board.board[r2][c2] === -1) {
+        if (session.gameBoard.board[r2]![c2] === -1) {
           rowOk = false;
           break;
         }
@@ -127,7 +118,7 @@ function main() {
     for (var c3 = 0; c3 < config.GRID_SIZE; c3++) {
       var colOk = true;
       for (var r3 = 0; r3 < config.GRID_SIZE; r3++) {
-        if (board.board[r3][c3] === -1) {
+        if (session.gameBoard.board[r3]![c3] === -1) {
           colOk = false;
           break;
         }
@@ -149,23 +140,22 @@ function main() {
       var clearedMap = {};
       for (const fr of fullRows) {
         for (var fc = 0; fc < config.GRID_SIZE; fc++) {
-          clearedMap[fr + "," + fc] = board.board[fr][fc];
+          clearedMap[fr + "," + fc] = session.gameBoard.board[fr]![fc];
         }
       }
-      for (var ci = 0; ci < fullCols.length; ci++) {
-        var fcol = fullCols[ci];
+      for (const fcol of fullCols) {
         for (var frow = 0; frow < config.GRID_SIZE; frow++) {
-          clearedMap[frow + "," + fcol] = board.board[frow][fcol];
+          clearedMap[frow + "," + fcol] = session.gameBoard.board[frow]![fcol];
         }
       }
 
       var keys = Object.keys(clearedMap);
       for (var k = 0; k < keys.length; k++) {
-        var parts = keys[k].split(",");
-        var cr = parseInt(parts[0], 10);
-        var cc = parseInt(parts[1], 10);
+        var parts = keys[k]!.split(",");
+        var cr = parseInt(parts[0]!, 10);
+        var cc = parseInt(parts[1]!, 10);
         var cIdx = clearedMap[keys[k]];
-        board.board[cr][cc] = -1;
+        session.gameBoard.board[cr]![cc] = -1;
         clearFlashes.push({
           row: cr,
           col: cc,
@@ -194,7 +184,7 @@ function main() {
       var boardEmpty = true;
       for (var er = 0; er < config.GRID_SIZE; er++) {
         for (var ec = 0; ec < config.GRID_SIZE; ec++) {
-          if (board.board[er]![ec] !== -1) {
+          if (session.gameBoard.board[er]![ec] !== -1) {
             boardEmpty = false;
             break;
           }
@@ -339,7 +329,7 @@ function main() {
     isTouch: boolean,
     touchId: number | null,
   ) {
-    if (getGameState() !== "playing" || drag.state.active) return;
+    if (session.gameState !== "playing" || drag.state.active) return;
     var slotIdx = drag.findTraySlotHit(px, py);
     if (slotIdx === -1) return;
 
@@ -374,24 +364,18 @@ function main() {
     drag.updateDragHover();
 
     const piece = drag.state.piece!;
-    var slotIdx = drag.state.slotIndex;
+    const slotIdx = drag.state.slotIndex;
 
     if (drag.state.hoverValid) {
       placePiece(piece, drag.state.hoverRow, drag.state.hoverCol);
+      session.gameBoard.consumeTrayPiece(slotIdx);
 
-      // Check if all 3 board.tray slots are now empty
-      var allEmpty = true;
-      for (var i = 0; i < 3; i++) {
-        if (board.tray[i] !== null) {
-          allEmpty = false;
-          break;
-        }
-      }
+      const allEmpty = board.tray.every((slot) => slot === null);
       if (allEmpty) {
-        board.refillTray();
+        session.gameBoard.refillTray();
       }
 
-      updateTrayFitStatus();
+      updateTrayFitStatus(allEmpty);
     } else {
       // Spring back to board.tray slot
       piece.x = drag.state.curX;
@@ -503,7 +487,7 @@ function main() {
 
   ui.btnRestart.addEventListener("click", function () {
     audio.unlockAudio();
-    if (session.score > 0 && getGameState() === "playing") {
+    if (session.score > 0 && session.gameState === "playing") {
       ui.restartOverlay.classList.add("visible");
     } else {
       startNewGame();
@@ -525,7 +509,7 @@ function main() {
   });
 
   function showGameOver() {
-    setGameState("gameover");
+    session.gameState = "gameover";
     const { bestScore, isNewBest, score } = session;
     ui.finalScoreEl.textContent = String(score);
     ui.finalBestEl.textContent = String(bestScore);
@@ -538,12 +522,11 @@ function main() {
   }
 
   function startNewGame() {
-    board.initBoard();
     session.newGame();
+    board.initCellAnims();
     displayScore = 0;
     comboCount = 0;
     movesSinceClear = 0;
-    setGameState("playing");
     noMovesTimer = 0;
     particles = [];
     floatingTexts = [];
@@ -555,8 +538,7 @@ function main() {
     ui.scoreEl.textContent = "0";
     ui.bestEl.textContent = String(session.bestScore);
     ui.updateComboUI(comboCount);
-    board.refillTray();
-    updateTrayFitStatus();
+    updateTrayFitStatus(true);
   }
 
   /* =========================================================
@@ -579,7 +561,7 @@ function main() {
     }
 
     // No moves beat before Game Over overlay
-    if (getGameState() === "nomoves") {
+    if (session.gameState === "nomoves") {
       noMovesTimer -= dt;
       if (noMovesTimer <= 0) {
         showGameOver();
@@ -716,7 +698,7 @@ function main() {
 
         var inPreviewLine = previewRowMap[r] || previewColMap[c];
 
-        if (board.board[r][c] !== -1) {
+        if (session.gameBoard.board[r][c] !== -1) {
           var ca = board.cellAnims[r][c];
           var s = rect.size * ca.scale;
           var offset = (s - rect.size) * 0.5;
@@ -724,7 +706,7 @@ function main() {
           var drawColorIdx =
             inPreviewLine && drag.state.piece
               ? drag.state.piece.colorIdx
-              : board.board[r]![c]!;
+              : session.gameBoard.board[r]![c]!;
           drawBevelBlock(
             ui.ctx,
             rect.x - offset,
