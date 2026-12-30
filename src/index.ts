@@ -1,39 +1,19 @@
 import * as audio from "./lib/audio";
+import * as board from "./lib/board";
 import * as config from "./lib/config";
+import * as drag from "./lib/drag";
+import * as layout from "./lib/layout";
+import { drawBevelBlock, drawPieceCentered, roundRectPath } from "./lib/render";
+import { SHAPES } from "./lib/shapes";
 import * as storage from "./lib/storage";
 import * as ui from "./lib/ui";
 
 function main() {
   /* =========================================================
-         3. CANVAS & LAYOUT STATE
-         ========================================================= */
-
-  var layout = {
-    width: 360,
-    height: 540,
-    dpr: 1,
-    boardX: 16,
-    boardY: 16,
-    boardSize: 320,
-    boardPad: 8,
-    cellSize: 38,
-    cellGap: 3,
-    trayY: 360,
-    trayH: 130,
-    trayScale: 0.52,
-    slotCenters: [
-      { x: 60, y: 420 },
-      { x: 180, y: 420 },
-      { x: 300, y: 420 },
-    ],
-  };
-
-  /* =========================================================
          4. GAME STATE
          ========================================================= */
-  var board = []; // 8x8 array of colorIndex (-1 if empty)
-  var cellAnims = []; // 8x8 array of { scale: 1 } for placement bounce
-  var tray = [null, null, null];
+
+  var tray: (board.TrayPiece | null)[] = [null, null, null];
   var score = 0;
   var displayScore = 0;
   var bestScore = storage.getBestScore();
@@ -45,27 +25,6 @@ function main() {
   var gameState: "playing" | "nomoves" | "gameover" = "playing"; // 'playing' | 'nomoves' | 'gameover'
   var noMovesTimer = 0;
 
-  // Drag state
-  var drag = {
-    active: false,
-    slotIndex: -1,
-    piece: null,
-    isTouch: false,
-    touchId: null,
-    pointerX: 0,
-    pointerY: 0,
-    curX: 0,
-    curY: 0,
-    scale: 0.52,
-    liftOffset: 0,
-    targetLift: 0,
-    hoverValid: false,
-    hoverRow: -1,
-    hoverCol: -1,
-    previewRows: [],
-    previewCols: [],
-  };
-
   // Visual effects
   var particles = [];
   var floatingTexts = [];
@@ -74,261 +33,20 @@ function main() {
   var shakeIntensity = 0;
 
   /* =========================================================
-         5. CUSTOM CANVAS HELPERS (NO ui.ctx.roundRect FOR iOS 12)
-         ========================================================= */
-  function roundRectPath(c, x, y, w, h, r) {
-    var radius = r;
-    if (radius > w * 0.5) radius = w * 0.5;
-    if (radius > h * 0.5) radius = h * 0.5;
-    c.beginPath();
-    c.moveTo(x + radius, y);
-    c.lineTo(x + w - radius, y);
-    c.quadraticCurveTo(x + w, y, x + w, y + radius);
-    c.lineTo(x + w, y + h - radius);
-    c.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
-    c.lineTo(x + radius, y + h);
-    c.quadraticCurveTo(x, y + h, x, y + h - radius);
-    c.lineTo(x, y + radius);
-    c.quadraticCurveTo(x, y, x + radius, y);
-    c.closePath();
-  }
-
-  function drawBevelBlock(c, x, y, size, colorIdx, alpha, desaturate) {
-    var col = config.BLOCK_COLORS[colorIdx];
-    var r = Math.max(3, size * 0.17);
-    var bevel = Math.max(2, size * 0.11);
-
-    c.save();
-    if (alpha !== undefined && alpha < 1) {
-      c.globalAlpha = alpha;
-    }
-
-    // Base fill
-    roundRectPath(c, x, y, size, size, r);
-    c.fillStyle = desaturate ? "#54617a" : col.main;
-    c.fill();
-
-    // Bottom/Right deep bevel shadow
-    c.save();
-    roundRectPath(c, x, y, size, size, r);
-    c.clip();
-
-    c.fillStyle = desaturate ? "#3b4559" : col.dark;
-    c.beginPath();
-    c.moveTo(x + size, y);
-    c.lineTo(x + size, y + size);
-    c.lineTo(x, y + size);
-    c.lineTo(x + bevel, y + size - bevel);
-    c.lineTo(x + size - bevel, y + size - bevel);
-    c.lineTo(x + size - bevel, y + bevel);
-    c.closePath();
-    c.fill();
-
-    // Top/Left glossy highlight
-    c.fillStyle = desaturate ? "#707e99" : col.light;
-    c.beginPath();
-    c.moveTo(x, y + size);
-    c.lineTo(x, y);
-    c.lineTo(x + size, y);
-    c.lineTo(x + size - bevel, y + bevel);
-    c.lineTo(x + bevel, y + bevel);
-    c.lineTo(x + bevel, y + size - bevel);
-    c.closePath();
-    c.fill();
-
-    // Inner jewel face
-    var innerX = x + bevel;
-    var innerY = y + bevel;
-    var innerSize = size - bevel * 2;
-    if (innerSize > 2) {
-      roundRectPath(
-        c,
-        innerX,
-        innerY,
-        innerSize,
-        innerSize,
-        Math.max(1.5, r * 0.55),
-      );
-      c.fillStyle = desaturate ? "#54617a" : col.main;
-      c.fill();
-
-      // Subtle top sheen
-      c.fillStyle = "rgba(255, 255, 255, 0.22)";
-      roundRectPath(
-        c,
-        innerX + 1,
-        innerY + 1,
-        innerSize - 2,
-        innerSize * 0.36,
-        Math.max(1, r * 0.4),
-      );
-      c.fill();
-    }
-
-    c.restore();
-    c.restore();
-  }
-
-  /* =========================================================
-         6. RESPONSIVE LAYOUT CALCULATION
-         ========================================================= */
-  function resizeLayout() {
-    var wrapW = ui.canvasWrap.clientWidth || window.innerWidth;
-    var wrapH = ui.canvasWrap.clientHeight || window.innerHeight - 64;
-
-    var dpr = Math.min(window.devicePixelRatio || 1, 2);
-    layout.width = wrapW;
-    layout.height = wrapH;
-    layout.dpr = dpr;
-
-    ui.canvas.width = Math.floor(wrapW * dpr);
-    ui.canvas.height = Math.floor(wrapH * dpr);
-    ui.canvas.style.width = wrapW + "px";
-    ui.canvas.style.height = wrapH + "px";
-
-    // Fit 8x8 board + 3-piece tray comfortably with zero scrolling
-    var maxBoardW = Math.min(wrapW - 24, 440);
-    // Reserve ~27% of height (min 105px, max 165px) for tray
-    var trayTargetH = Math.max(105, Math.min(165, wrapH * 0.27));
-    var maxBoardH = wrapH - trayTargetH - 28;
-    var boardSize = Math.floor(Math.min(maxBoardW, maxBoardH));
-    boardSize = Math.max(220, boardSize);
-
-    var boardPad = Math.max(6, Math.floor(boardSize * 0.025));
-    var innerSize = boardSize - boardPad * 2;
-    var cellGap = Math.max(2, Math.floor(innerSize * 0.012));
-    var cellSize =
-      (innerSize - cellGap * (config.GRID_SIZE - 1)) / config.GRID_SIZE;
-
-    // Vertically center the board + tray assembly
-    var gapBetween = Math.max(12, Math.min(26, wrapH * 0.03));
-    var totalContentH = boardSize + gapBetween + trayTargetH;
-    var startY = Math.max(8, Math.floor((wrapH - totalContentH) * 0.45));
-
-    layout.boardSize = boardSize;
-    layout.boardPad = boardPad;
-    layout.cellSize = cellSize;
-    layout.cellGap = cellGap;
-    layout.boardX = Math.floor((wrapW - boardSize) * 0.5);
-    layout.boardY = startY;
-    layout.trayY = startY + boardSize + gapBetween;
-    layout.trayH = trayTargetH;
-
-    // Tray scale so even a 5-wide piece fits cleanly inside 1/3 of board width
-    var slotW = boardSize / 3;
-    var maxPieceScaleW = (slotW * 0.84) / (5 * (cellSize + cellGap));
-    var maxPieceScaleH = (trayTargetH * 0.78) / (3.6 * (cellSize + cellGap));
-    layout.trayScale = Math.max(
-      0.42,
-      Math.min(0.56, Math.min(maxPieceScaleW, maxPieceScaleH)),
-    );
-
-    var slotCenterY = layout.trayY + trayTargetH * 0.48;
-    layout.slotCenters = [
-      { x: layout.boardX + slotW * 0.5, y: slotCenterY },
-      { x: layout.boardX + slotW * 1.5, y: slotCenterY },
-      { x: layout.boardX + slotW * 2.5, y: slotCenterY },
-    ];
-
-    // Update tray piece home positions
-    for (var i = 0; i < 3; i++) {
-      if (tray[i] && !tray[i].returning) {
-        tray[i].x = layout.slotCenters[i].x;
-        tray[i].y = layout.slotCenters[i].y;
-      }
-    }
-  }
-
-  /* =========================================================
          7. BOARD LOGIC & SMART PIECE GENERATOR
          ========================================================= */
-  function initBoard() {
-    board = [];
-    cellAnims = [];
-    for (var r = 0; r < config.GRID_SIZE; r++) {
-      var row = [];
-      var animRow = [];
-      for (var c = 0; c < config.GRID_SIZE; c++) {
-        row.push(-1);
-        animRow.push({ scale: 1 });
-      }
-      board.push(row);
-      cellAnims.push(animRow);
-    }
-  }
-
-  function canPlaceShapeAt(
-    shape: config.Shape,
-    row: number,
-    col: number,
-  ): boolean {
-    var cells = shape.cells;
-    for (var i = 0; i < cells.length; i++) {
-      var nr = row + cells[i][1];
-      var nc = col + cells[i][0];
-      if (
-        nr < 0 ||
-        nr >= config.GRID_SIZE ||
-        nc < 0 ||
-        nc >= config.GRID_SIZE
-      ) {
-        return false;
-      }
-      if (board[nr][nc] !== -1) {
-        return false;
-      }
-    }
-    return true;
-  }
-
-  function canShapeFitAnywhere(shape: config.Shape) {
-    var maxR = config.GRID_SIZE - shape.h;
-    var maxC = config.GRID_SIZE - shape.w;
-    for (var r = 0; r <= maxR; r++) {
-      for (var c = 0; c <= maxC; c++) {
-        if (canPlaceShapeAt(shape, r, c)) {
-          return true;
-        }
-      }
-    }
-    return false;
-  }
-
-  function pickWeightedShape(): config.Shape {
-    var roll = Math.random() * config.TOTAL_SHAPE_WEIGHT;
-    var acc = 0;
-    for (var i = 0; i < config.SHAPES.length; i++) {
-      acc += config.SHAPES[i].weight;
-      if (roll <= acc) return config.SHAPES[i];
-    }
-    return config.SHAPES[0];
-  }
-
-  function createTrayPiece(shape: config.Shape, slotIndex: number) {
-    var colorIdx = Math.floor(Math.random() * config.BLOCK_COLORS.length);
-    return {
-      shape: shape,
-      colorIdx: colorIdx,
-      x: layout.slotCenters[slotIndex].x,
-      y: layout.slotCenters[slotIndex].y,
-      scale: 0.05,
-      targetScale: layout.trayScale,
-      returning: false,
-      canFit: true,
-    };
-  }
 
   function refillTray() {
     var newShapes = [
-      pickWeightedShape(),
-      pickWeightedShape(),
-      pickWeightedShape(),
+      board.pickWeightedShape(),
+      board.pickWeightedShape(),
+      board.pickWeightedShape(),
     ];
 
     // Smart Piece Generator: ensure at least one piece can legally fit if any shape fits
     var anyFits = false;
     for (var i = 0; i < 3; i++) {
-      if (canShapeFitAnywhere(newShapes[i])) {
+      if (board.canShapeFitAnywhere(newShapes[i])) {
         anyFits = true;
         break;
       }
@@ -336,9 +54,9 @@ function main() {
 
     if (!anyFits) {
       var fittingShapes = [];
-      for (var s = 0; s < config.SHAPES.length; s++) {
-        if (canShapeFitAnywhere(config.SHAPES[s])) {
-          fittingShapes.push(config.SHAPES[s]);
+      for (var s = 0; s < SHAPES.length; s++) {
+        if (board.canShapeFitAnywhere(SHAPES[s])) {
+          fittingShapes.push(SHAPES[s]);
         }
       }
       if (fittingShapes.length > 0) {
@@ -350,7 +68,7 @@ function main() {
     }
 
     for (var j = 0; j < 3; j++) {
-      tray[j] = createTrayPiece(newShapes[j], j);
+      tray[j] = board.createTrayPiece(newShapes[j], j);
     }
 
     updateTrayFitStatus();
@@ -360,10 +78,11 @@ function main() {
     var remaining = 0;
     var anyCanFit = false;
     for (var i = 0; i < 3; i++) {
-      if (tray[i]) {
+      const tp = tray[i];
+      if (tp) {
         remaining++;
-        tray[i].canFit = canShapeFitAnywhere(tray[i].shape);
-        if (tray[i].canFit) anyCanFit = true;
+        tp.canFit = board.canShapeFitAnywhere(tp.shape);
+        if (tp.canFit) anyCanFit = true;
       }
     }
 
@@ -371,8 +90,8 @@ function main() {
       gameState = "nomoves";
       noMovesTimer = 1.15;
       spawnFloatingText(
-        layout.boardX + layout.boardSize * 0.5,
-        layout.boardY + layout.boardSize * 0.5,
+        layout.state.boardX + layout.state.boardSize * 0.5,
+        layout.state.boardY + layout.state.boardSize * 0.5,
         "NO MOVES LEFT",
         "#ff6b6b",
         26,
@@ -399,7 +118,7 @@ function main() {
     for (var r = 0; r < config.GRID_SIZE; r++) {
       var rowFull = true;
       for (var c = 0; c < config.GRID_SIZE; c++) {
-        if (board[r][c] === -1 && !tempSet[r + "," + c]) {
+        if (board.board[r][c] === -1 && !tempSet[r + "," + c]) {
           rowFull = false;
           break;
         }
@@ -410,7 +129,7 @@ function main() {
     for (var c2 = 0; c2 < config.GRID_SIZE; c2++) {
       var colFull = true;
       for (var r2 = 0; r2 < config.GRID_SIZE; r2++) {
-        if (board[r2][c2] === -1 && !tempSet[r2 + "," + c2]) {
+        if (board.board[r2][c2] === -1 && !tempSet[r2 + "," + c2]) {
           colFull = false;
           break;
         }
@@ -426,8 +145,8 @@ function main() {
     for (var i = 0; i < cells.length; i++) {
       var r = row + cells[i][1];
       var c = col + cells[i][0];
-      board[r][c] = piece.colorIdx;
-      cellAnims[r][c].scale = 1.24; // Snap bounce
+      board.board[r][c] = piece.colorIdx;
+      board.cellAnims[r][c].scale = 1.24; // Snap bounce
     }
 
     // Base placement points (+1 per block cell)
@@ -440,7 +159,7 @@ function main() {
     for (var r2 = 0; r2 < config.GRID_SIZE; r2++) {
       var rowOk = true;
       for (var c2 = 0; c2 < config.GRID_SIZE; c2++) {
-        if (board[r2][c2] === -1) {
+        if (board.board[r2][c2] === -1) {
           rowOk = false;
           break;
         }
@@ -451,7 +170,7 @@ function main() {
     for (var c3 = 0; c3 < config.GRID_SIZE; c3++) {
       var colOk = true;
       for (var r3 = 0; r3 < config.GRID_SIZE; r3++) {
-        if (board[r3][c3] === -1) {
+        if (board.board[r3][c3] === -1) {
           colOk = false;
           break;
         }
@@ -474,13 +193,13 @@ function main() {
       for (var ri = 0; ri < fullRows.length; ri++) {
         var fr = fullRows[ri];
         for (var fc = 0; fc < config.GRID_SIZE; fc++) {
-          clearedMap[fr + "," + fc] = board[fr][fc];
+          clearedMap[fr + "," + fc] = board.board[fr][fc];
         }
       }
       for (var ci = 0; ci < fullCols.length; ci++) {
         var fcol = fullCols[ci];
         for (var frow = 0; frow < config.GRID_SIZE; frow++) {
-          clearedMap[frow + "," + fcol] = board[frow][fcol];
+          clearedMap[frow + "," + fcol] = board.board[frow][fcol];
         }
       }
 
@@ -490,7 +209,7 @@ function main() {
         var cr = parseInt(parts[0], 10);
         var cc = parseInt(parts[1], 10);
         var cIdx = clearedMap[keys[k]];
-        board[cr][cc] = -1;
+        board.board[cr][cc] = -1;
         clearFlashes.push({
           row: cr,
           col: cc,
@@ -519,7 +238,7 @@ function main() {
       var boardEmpty = true;
       for (var er = 0; er < config.GRID_SIZE; er++) {
         for (var ec = 0; ec < config.GRID_SIZE; ec++) {
-          if (board[er][ec] !== -1) {
+          if (board.board[er][ec] !== -1) {
             boardEmpty = false;
             break;
           }
@@ -529,8 +248,8 @@ function main() {
       if (boardEmpty) {
         gained += 300;
         spawnFloatingText(
-          layout.boardX + layout.boardSize * 0.5,
-          layout.boardY + layout.boardSize * 0.36,
+          layout.state.boardX + layout.state.boardSize * 0.5,
+          layout.state.boardY + layout.state.boardSize * 0.36,
           "ALL CLEAR! +300",
           "#ffd166",
           26,
@@ -621,11 +340,11 @@ function main() {
          9. PARTICLES & FLOATING TEXTS
          ========================================================= */
   function getCellRect(row, col) {
-    var step = layout.cellSize + layout.cellGap;
+    var step = layout.state.cellSize + layout.state.cellGap;
     return {
-      x: layout.boardX + layout.boardPad + col * step,
-      y: layout.boardY + layout.boardPad + row * step,
-      size: layout.cellSize,
+      x: layout.state.boardX + layout.state.boardPad + col * step,
+      y: layout.state.boardY + layout.state.boardPad + row * step,
+      size: layout.state.cellSize,
     };
   }
 
@@ -656,8 +375,8 @@ function main() {
 
   function spawnFloatingText(x, y, text, color, fontSize) {
     // Clamp within ui.canvas bounds
-    var safeX = Math.max(70, Math.min(layout.width - 70, x));
-    var safeY = Math.max(40, Math.min(layout.height - 60, y));
+    var safeX = Math.max(70, Math.min(layout.state.width - 70, x));
+    var safeY = Math.max(40, Math.min(layout.state.height - 60, y));
     floatingTexts.push({
       x: safeX,
       y: safeY,
@@ -682,11 +401,14 @@ function main() {
 
   function findTraySlotHit(px, py) {
     // Generous hitbox across the entire tray area
-    if (py < layout.trayY - 18 || py > layout.trayY + layout.trayH + 40) {
+    if (
+      py < layout.state.trayY - 18 ||
+      py > layout.state.trayY + layout.state.trayH + 40
+    ) {
       return -1;
     }
-    var slotW = layout.boardSize / 3;
-    var relX = px - layout.boardX;
+    var slotW = layout.state.boardSize / 3;
+    var relX = px - layout.state.boardX;
     var idx = Math.floor(relX / slotW);
     if (idx < 0) idx = 0;
     if (idx > 2) idx = 2;
@@ -699,8 +421,8 @@ function main() {
     var bestDist = 85;
     for (var i = 0; i < 3; i++) {
       if (!tray[i] || tray[i].returning) continue;
-      var dx = px - layout.slotCenters[i].x;
-      var dy = py - layout.slotCenters[i].y;
+      var dx = px - layout.state.slotCenters[i].x;
+      var dy = py - layout.state.slotCenters[i].y;
       var d = Math.sqrt(dx * dx + dy * dy);
       if (d < bestDist) {
         bestDist = d;
@@ -711,24 +433,26 @@ function main() {
   }
 
   function updateDragHover() {
-    if (!drag.active || !drag.piece) return;
-    var shape = drag.piece.shape;
-    var step = layout.cellSize + layout.cellGap;
+    if (!drag.state.active || !drag.state.piece) return;
+    var shape = drag.state.piece.shape;
+    var step = layout.state.cellSize + layout.state.cellGap;
 
     // Top-left corner of the dragged piece's bounding box in board coordinates
-    var pieceW = shape.w * step - layout.cellGap;
-    var pieceH = shape.h * step - layout.cellGap;
-    var topLeftX = drag.curX - pieceW * 0.5;
-    var topLeftY = drag.curY - drag.liftOffset - pieceH * 0.5;
+    var pieceW = shape.w * step - layout.state.cellGap;
+    var pieceH = shape.h * step - layout.state.cellGap;
+    var topLeftX = drag.state.curX - pieceW * 0.5;
+    var topLeftY = drag.state.curY - drag.state.liftOffset - pieceH * 0.5;
 
-    var rawCol = (topLeftX - (layout.boardX + layout.boardPad)) / step;
-    var rawRow = (topLeftY - (layout.boardY + layout.boardPad)) / step;
+    var rawCol =
+      (topLeftX - (layout.state.boardX + layout.state.boardPad)) / step;
+    var rawRow =
+      (topLeftY - (layout.state.boardY + layout.state.boardPad)) / step;
 
     var snapCol = Math.round(rawCol);
     var snapRow = Math.round(rawRow);
 
     var valid = false;
-    if (canPlaceShapeAt(shape, snapRow, snapCol)) {
+    if (board.canPlaceShapeAt(shape, snapRow, snapCol)) {
       valid = true;
     } else {
       // Forgiving 0.45-cell magnetic snap check on immediate neighbors
@@ -742,7 +466,7 @@ function main() {
       for (var i = 0; i < offsets.length; i++) {
         var nr = snapRow + offsets[i][0];
         var nc = snapCol + offsets[i][1];
-        if (canPlaceShapeAt(shape, nr, nc)) {
+        if (board.canPlaceShapeAt(shape, nr, nc)) {
           var dist = Math.sqrt(
             (nr - rawRow) * (nr - rawRow) + (nc - rawCol) * (nc - rawCol),
           );
@@ -756,70 +480,70 @@ function main() {
       }
     }
 
-    drag.hoverValid = valid;
+    drag.state.hoverValid = valid;
     if (valid) {
-      drag.hoverRow = snapRow;
-      drag.hoverCol = snapCol;
+      drag.state.hoverRow = snapRow;
+      drag.state.hoverCol = snapCol;
       var clears = computePotentialClears(shape, snapRow, snapCol);
-      drag.previewRows = clears.rows;
-      drag.previewCols = clears.cols;
+      drag.state.previewRows = clears.rows;
+      drag.state.previewCols = clears.cols;
     } else {
-      drag.hoverRow = -1;
-      drag.hoverCol = -1;
-      drag.previewRows = [];
-      drag.previewCols = [];
+      drag.state.hoverRow = -1;
+      drag.state.hoverCol = -1;
+      drag.state.previewRows = [];
+      drag.state.previewCols = [];
     }
   }
 
   function startDrag(px, py, isTouch, touchId) {
-    if (gameState !== "playing" || drag.active) return;
+    if (gameState !== "playing" || drag.state.active) return;
     var slotIdx = findTraySlotHit(px, py);
     if (slotIdx === -1) return;
 
     var piece = tray[slotIdx];
     tray[slotIdx] = null;
 
-    drag.active = true;
-    drag.slotIndex = slotIdx;
-    drag.piece = piece;
-    drag.isTouch = isTouch;
-    drag.touchId = touchId;
-    drag.pointerX = px;
-    drag.pointerY = py;
-    drag.curX = piece.x;
-    drag.curY = piece.y;
-    drag.scale = piece.scale;
-    drag.liftOffset = 0;
+    drag.state.active = true;
+    drag.state.slotIndex = slotIdx;
+    drag.state.piece = piece;
+    drag.state.isTouch = isTouch;
+    drag.state.touchId = touchId;
+    drag.state.pointerX = px;
+    drag.state.pointerY = py;
+    drag.state.curX = piece.x;
+    drag.state.curY = piece.y;
+    drag.state.scale = piece.scale;
+    drag.state.liftOffset = 0;
     // Lift piece upward on touch so finger never obscures target cells
-    drag.targetLift = isTouch
-      ? Math.max(76, Math.min(98, layout.cellSize * 2.15))
+    drag.state.targetLift = isTouch
+      ? Math.max(76, Math.min(98, layout.state.cellSize * 2.15))
       : 0;
-    drag.hoverValid = false;
-    drag.previewRows = [];
-    drag.previewCols = [];
+    drag.state.hoverValid = false;
+    drag.state.previewRows = [];
+    drag.state.previewCols = [];
 
     audio.SFX.pickup();
     updateDragHover();
   }
 
-  function moveDrag(px, py) {
-    if (!drag.active) return;
-    drag.pointerX = px;
-    drag.pointerY = py;
-    drag.curX = px;
-    drag.curY = py;
+  function moveDrag(px: number, py: number) {
+    if (!drag.state.active) return;
+    drag.state.pointerX = px;
+    drag.state.pointerY = py;
+    drag.state.curX = px;
+    drag.state.curY = py;
     updateDragHover();
   }
 
   function endDrag() {
-    if (!drag.active) return;
+    if (!drag.state.active) return;
     updateDragHover();
 
-    var piece = drag.piece;
-    var slotIdx = drag.slotIndex;
+    var piece = drag.state.piece;
+    var slotIdx = drag.state.slotIndex;
 
-    if (drag.hoverValid) {
-      placePiece(piece, drag.hoverRow, drag.hoverCol);
+    if (drag.state.hoverValid) {
+      placePiece(piece, drag.state.hoverRow, drag.state.hoverCol);
 
       // Check if all 3 tray slots are now empty
       var allEmpty = true;
@@ -836,22 +560,22 @@ function main() {
       }
     } else {
       // Spring back to tray slot
-      piece.x = drag.curX;
-      piece.y = drag.curY - drag.liftOffset;
-      piece.scale = drag.scale;
-      piece.targetScale = layout.trayScale;
+      piece.x = drag.state.curX;
+      piece.y = drag.state.curY - drag.state.liftOffset;
+      piece.scale = drag.state.scale;
+      piece.targetScale = layout.state.trayScale;
       piece.returning = true;
       tray[slotIdx] = piece;
       audio.SFX.invalid();
     }
 
-    drag.active = false;
-    drag.piece = null;
-    drag.slotIndex = -1;
-    drag.touchId = null;
-    drag.hoverValid = false;
-    drag.previewRows = [];
-    drag.previewCols = [];
+    drag.state.active = false;
+    drag.state.piece = null;
+    drag.state.slotIndex = -1;
+    drag.state.touchId = null;
+    drag.state.hoverValid = false;
+    drag.state.previewRows = [];
+    drag.state.previewCols = [];
   }
 
   // Touch Events (passive: false for iOS 12-14 Safari)
@@ -860,7 +584,7 @@ function main() {
     function (e) {
       e.preventDefault();
       audio.unlockAudio();
-      if (e.changedTouches.length > 0 && !drag.active) {
+      if (e.changedTouches.length > 0 && !drag.state.active) {
         var t = e.changedTouches[0];
         var pt = getCanvasPoint(t.clientX, t.clientY);
         startDrag(pt.x, pt.y, true, t.identifier);
@@ -873,9 +597,9 @@ function main() {
     "touchmove",
     function (e) {
       e.preventDefault();
-      if (!drag.active || !drag.isTouch) return;
+      if (!drag.state.active || !drag.state.isTouch) return;
       for (var i = 0; i < e.changedTouches.length; i++) {
-        if (e.changedTouches[i].identifier === drag.touchId) {
+        if (e.changedTouches[i].identifier === drag.state.touchId) {
           var pt = getCanvasPoint(
             e.changedTouches[i].clientX,
             e.changedTouches[i].clientY,
@@ -892,9 +616,9 @@ function main() {
     "touchend",
     function (e) {
       e.preventDefault();
-      if (!drag.active || !drag.isTouch) return;
+      if (!drag.state.active || !drag.state.isTouch) return;
       for (var i = 0; i < e.changedTouches.length; i++) {
-        if (e.changedTouches[i].identifier === drag.touchId) {
+        if (e.changedTouches[i].identifier === drag.state.touchId) {
           endDrag();
           break;
         }
@@ -907,7 +631,7 @@ function main() {
     "touchcancel",
     function (e) {
       e.preventDefault();
-      if (drag.active && drag.isTouch) {
+      if (drag.state.active && drag.state.isTouch) {
         endDrag();
       }
     },
@@ -923,27 +647,23 @@ function main() {
   });
 
   window.addEventListener("mousemove", function (e) {
-    if (!drag.active || drag.isTouch) return;
+    if (!drag.state.active || drag.state.isTouch) return;
     var pt = getCanvasPoint(e.clientX, e.clientY);
     moveDrag(pt.x, pt.y);
   });
 
   window.addEventListener("mouseup", function () {
-    if (!drag.active || drag.isTouch) return;
+    if (!drag.state.active || drag.state.isTouch) return;
     endDrag();
   });
 
   /* =========================================================
          11. HUD BUTTONS & MODALS
          ========================================================= */
-  function updateSoundIcon() {
-    ui.iconSoundOn.style.display = audio.getSoundEnabled() ? "block" : "none";
-    ui.iconSoundOff.style.display = audio.getSoundEnabled() ? "none" : "block";
-  }
 
   ui.btnSound.addEventListener("click", function () {
     const soundEnabled = audio.toggleSoundEnabled();
-    updateSoundIcon();
+    ui.updateSoundIcon(soundEnabled);
     if (soundEnabled) {
       audio.unlockAudio();
       audio.SFX.pickup();
@@ -986,7 +706,7 @@ function main() {
   }
 
   function startNewGame() {
-    initBoard();
+    board.initBoard();
     score = 0;
     displayScore = 0;
     isNewBest = false;
@@ -998,8 +718,8 @@ function main() {
     floatingTexts = [];
     clearFlashes = [];
     shakeTime = 0;
-    drag.active = false;
-    drag.piece = null;
+    drag.state.active = false;
+    drag.state.piece = null;
 
     ui.scoreEl.textContent = "0";
     ui.bestEl.textContent = String(bestScore);
@@ -1010,7 +730,7 @@ function main() {
   /* =========================================================
          12. UPDATE & RENDER LOOP (60FPS)
          ========================================================= */
-  function update(dt) {
+  function update(dt: number): void {
     // Smooth score count-up
     if (displayScore < score) {
       var diff = score - displayScore;
@@ -1036,7 +756,7 @@ function main() {
     // Cell placement bounce recovery
     for (var r = 0; r < config.GRID_SIZE; r++) {
       for (var c = 0; c < config.GRID_SIZE; c++) {
-        var ca = cellAnims[r][c];
+        var ca = board.cellAnims[r][c];
         if (ca.scale > 1.001) {
           ca.scale += (1 - ca.scale) * Math.min(1, dt * 16);
           if (Math.abs(ca.scale - 1) < 0.005) ca.scale = 1;
@@ -1050,8 +770,8 @@ function main() {
       if (!p) continue;
       p.scale += (p.targetScale - p.scale) * Math.min(1, dt * 14);
       if (p.returning) {
-        var targetX = layout.slotCenters[i].x;
-        var targetY = layout.slotCenters[i].y;
+        var targetX = layout.state.slotCenters[i].x;
+        var targetY = layout.state.slotCenters[i].y;
         p.x += (targetX - p.x) * Math.min(1, dt * 18);
         p.y += (targetY - p.y) * Math.min(1, dt * 18);
         if (Math.abs(p.x - targetX) < 1 && Math.abs(p.y - targetY) < 1) {
@@ -1063,12 +783,14 @@ function main() {
     }
 
     // Dragged piece smooth scale & touch lift
-    if (drag.active) {
-      drag.scale += (1.0 - drag.scale) * Math.min(1, dt * 20);
-      drag.liftOffset +=
-        (drag.targetLift - drag.liftOffset) * Math.min(1, dt * 22);
-      drag.curX += (drag.pointerX - drag.curX) * Math.min(1, dt * 32);
-      drag.curY += (drag.pointerY - drag.curY) * Math.min(1, dt * 32);
+    if (drag.state.active) {
+      drag.state.scale += (1.0 - drag.state.scale) * Math.min(1, dt * 20);
+      drag.state.liftOffset +=
+        (drag.state.targetLift - drag.state.liftOffset) * Math.min(1, dt * 22);
+      drag.state.curX +=
+        (drag.state.pointerX - drag.state.curX) * Math.min(1, dt * 32);
+      drag.state.curY +=
+        (drag.state.pointerY - drag.state.curY) * Math.min(1, dt * 32);
       updateDragHover();
     }
 
@@ -1108,8 +830,8 @@ function main() {
 
   function render() {
     ui.ctx.save();
-    ui.ctx.scale(layout.dpr, layout.dpr);
-    ui.ctx.clearRect(0, 0, layout.width, layout.height);
+    ui.ctx.scale(layout.state.dpr, layout.state.dpr);
+    ui.ctx.clearRect(0, 0, layout.state.width, layout.state.height);
 
     // Apply subtle screen shake
     if (shakeTime > 0) {
@@ -1119,9 +841,9 @@ function main() {
     }
 
     // 1. Draw 8x8 Board Container
-    var bx = layout.boardX;
-    var by = layout.boardY;
-    var bs = layout.boardSize;
+    var bx = layout.state.boardX;
+    var by = layout.state.boardY;
+    var bs = layout.state.boardSize;
 
     roundRectPath(ui.ctx, bx, by, bs, bs, 16);
     ui.ctx.fillStyle = "#0e1526";
@@ -1133,12 +855,12 @@ function main() {
     // Build lookup for line-clear preview highlight
     var previewRowMap = {};
     var previewColMap = {};
-    if (drag.active && drag.hoverValid) {
-      for (var pr = 0; pr < drag.previewRows.length; pr++) {
-        previewRowMap[drag.previewRows[pr]] = true;
+    if (drag.state.active && drag.state.hoverValid) {
+      for (var pr = 0; pr < drag.state.previewRows.length; pr++) {
+        previewRowMap[drag.state.previewRows[pr]] = true;
       }
-      for (var pc = 0; pc < drag.previewCols.length; pc++) {
-        previewColMap[drag.previewCols[pc]] = true;
+      for (var pc = 0; pc < drag.state.previewCols.length; pc++) {
+        previewColMap[drag.state.previewCols[pc]] = true;
       }
     }
 
@@ -1161,13 +883,15 @@ function main() {
 
         var inPreviewLine = previewRowMap[r] || previewColMap[c];
 
-        if (board[r][c] !== -1) {
-          var ca = cellAnims[r][c];
+        if (board.board[r][c] !== -1) {
+          var ca = board.cellAnims[r][c];
           var s = rect.size * ca.scale;
           var offset = (s - rect.size) * 0.5;
           // Signature Block Blast Line-Clear Preview: recolor & glow entire completing row/col!
           var drawColorIdx =
-            inPreviewLine && drag.piece ? drag.piece.colorIdx : board[r][c];
+            inPreviewLine && drag.state.piece
+              ? drag.state.piece.colorIdx
+              : board.board[r][c];
           drawBevelBlock(
             ui.ctx,
             rect.x - offset,
@@ -1178,7 +902,7 @@ function main() {
             false,
           );
 
-          if (inPreviewLine && drag.piece) {
+          if (inPreviewLine && drag.state.piece) {
             roundRectPath(
               ui.ctx,
               rect.x,
@@ -1190,7 +914,7 @@ function main() {
             ui.ctx.fillStyle = "rgba(255, 255, 255, 0.25)";
             ui.ctx.fill();
           }
-        } else if (inPreviewLine && drag.piece) {
+        } else if (inPreviewLine && drag.state.piece) {
           // Subtle glow on empty cells of a completing line
           roundRectPath(
             ui.ctx,
@@ -1200,25 +924,26 @@ function main() {
             rect.size,
             Math.max(3, rect.size * 0.16),
           );
-          ui.ctx.fillStyle = config.BLOCK_COLORS[drag.piece.colorIdx].glow;
+          ui.ctx.fillStyle =
+            config.BLOCK_COLORS[drag.state.piece.colorIdx].glow;
           ui.ctx.fill();
         }
       }
     }
 
     // 3. Draw Ghost Preview on Grid
-    if (drag.active && drag.hoverValid && drag.piece) {
-      var gCells = drag.piece.shape.cells;
+    if (drag.state.active && drag.state.hoverValid && drag.state.piece) {
+      var gCells = drag.state.piece.shape.cells;
       for (var gi = 0; gi < gCells.length; gi++) {
-        var gr = drag.hoverRow + gCells[gi][1];
-        var gc = drag.hoverCol + gCells[gi][0];
+        var gr = drag.state.hoverRow + gCells[gi][1];
+        var gc = drag.state.hoverCol + gCells[gi][0];
         var gRect = getCellRect(gr, gc);
         drawBevelBlock(
           ui.ctx,
           gRect.x,
           gRect.y,
           gRect.size,
-          drag.piece.colorIdx,
+          drag.state.piece.colorIdx,
           0.42,
           false,
         );
@@ -1263,19 +988,19 @@ function main() {
     }
 
     // 6. Draw Dragged Piece (on top of everything)
-    if (drag.active && drag.piece) {
-      var dy = drag.curY - drag.liftOffset;
+    if (drag.state.active && drag.state.piece) {
+      var dy = drag.state.curY - drag.state.liftOffset;
       // Soft drop shadow beneath lifted piece
       ui.ctx.save();
       ui.ctx.shadowColor = "rgba(0, 0, 0, 0.45)";
       ui.ctx.shadowBlur = 16;
       ui.ctx.shadowOffsetY = 10;
       drawPieceCentered(
-        drag.piece.shape,
-        drag.piece.colorIdx,
-        drag.curX,
+        drag.state.piece.shape,
+        drag.state.piece.colorIdx,
+        drag.state.curX,
         dy,
-        drag.scale,
+        drag.state.scale,
         0.96,
         false,
       );
@@ -1283,8 +1008,7 @@ function main() {
     }
 
     // 7. Draw Particles
-    for (var pi = 0; pi < particles.length; pi++) {
-      var part = particles[pi];
+    for (var part of particles) {
       var pAlpha = Math.max(0, part.life / part.maxLife);
       ui.ctx.save();
       ui.ctx.globalAlpha = pAlpha;
@@ -1319,38 +1043,6 @@ function main() {
     ui.ctx.restore();
   }
 
-  function drawPieceCentered(
-    shape,
-    colorIdx,
-    cx,
-    cy,
-    scale,
-    alpha,
-    desaturate,
-  ) {
-    var cellS = layout.cellSize * scale;
-    var gapS = layout.cellGap * scale;
-    var step = cellS + gapS;
-    var totalW = shape.w * step - gapS;
-    var totalH = shape.h * step - gapS;
-    var startX = cx - totalW * 0.5;
-    var startY = cy - totalH * 0.5;
-
-    for (var i = 0; i < shape.cells.length; i++) {
-      var gx = shape.cells[i][0];
-      var gy = shape.cells[i][1];
-      drawBevelBlock(
-        ui.ctx,
-        startX + gx * step,
-        startY + gy * step,
-        cellS,
-        colorIdx,
-        alpha,
-        desaturate,
-      );
-    }
-  }
-
   var lastTime = 0;
   function loop(timestamp: number) {
     if (!lastTime) lastTime = timestamp;
@@ -1366,9 +1058,9 @@ function main() {
   /* =========================================================
          13. BOOTSTRAP & RESIZE LISTENERS
          ========================================================= */
-  window.addEventListener("resize", resizeLayout);
+  window.addEventListener("resize", () => layout.resizeLayout(tray));
   window.addEventListener("orientationchange", function () {
-    setTimeout(resizeLayout, 180);
+    setTimeout(() => layout.resizeLayout(tray), 180);
   });
 
   // Prevent iOS Safari bounce scroll on document body
@@ -1383,8 +1075,8 @@ function main() {
   );
 
   window.onload = function () {
-    updateSoundIcon();
-    resizeLayout();
+    ui.updateSoundIcon(audio.getSoundEnabled());
+    layout.resizeLayout(tray);
     startNewGame();
     window.requestAnimationFrame(loop);
   };

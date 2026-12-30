@@ -1,0 +1,90 @@
+import * as config from "./config";
+import * as layout from "./layout";
+import type { Shape } from "./shapes";
+import { SHAPES, TOTAL_SHAPE_WEIGHT } from "./shapes";
+
+export let board: number[][] = []; // 8x8 array of colorIndex (-1 if empty)
+
+export let cellAnims: { scale: number }[][] = []; // 8x8 array of { scale: 1 } for placement bounce
+
+export function initBoard() {
+  board = [];
+  cellAnims = [];
+  for (let r = 0; r < config.GRID_SIZE; r++) {
+    const row = [];
+    const animRow = [];
+    for (let c = 0; c < config.GRID_SIZE; c++) {
+      row.push(-1);
+      animRow.push({ scale: 1 });
+    }
+    board.push(row);
+    cellAnims.push(animRow);
+  }
+}
+
+export function canPlaceShapeAt(
+  shape: Shape,
+  row: number,
+  col: number,
+): boolean {
+  const cells = shape.cells;
+  for (const cell of cells) {
+    const nr = row + cell[1];
+    const nc = col + cell[0];
+    if (nr < 0 || nr >= config.GRID_SIZE || nc < 0 || nc >= config.GRID_SIZE) {
+      return false;
+    }
+    if (board[nr]![nc] !== -1) {
+      return false;
+    }
+  }
+  return true;
+}
+
+export function canShapeFitAnywhere(shape: Shape) {
+  const maxR = config.GRID_SIZE - shape.h;
+  const maxC = config.GRID_SIZE - shape.w;
+  for (let r = 0; r <= maxR; r++) {
+    for (let c = 0; c <= maxC; c++) {
+      if (canPlaceShapeAt(shape, r, c)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+export function pickWeightedShape(): Shape {
+  const roll = Math.random() * TOTAL_SHAPE_WEIGHT;
+  let acc = 0;
+  for (const shape of SHAPES) {
+    acc += shape.weight;
+    if (roll <= acc) return shape;
+  }
+  return SHAPES[0]!;
+}
+
+export interface TrayPiece {
+  shape: Shape;
+  colorIdx: number;
+  x: number;
+  y: number;
+  scale: number;
+  targetScale: number;
+  returning: boolean;
+  canFit: boolean;
+}
+
+export function createTrayPiece(shape: Shape, slotIndex: number): TrayPiece {
+  const colorIdx = Math.floor(Math.random() * config.BLOCK_COLORS.length);
+  return {
+    shape: shape,
+    colorIdx: colorIdx,
+    x: layout.state.slotCenters[slotIndex]!.x,
+    y: layout.state.slotCenters[slotIndex]!.y,
+    scale: 0.05,
+    targetScale: layout.state.trayScale,
+    returning: false,
+    canFit: true,
+  };
+}

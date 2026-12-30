@@ -9,5 +9,8 @@
     "build:clean": "rm -rf dist",
     "build:html": "bun build --compile --target=browser --minify ./src/index.html --outdir=dist",
     "build:public": "cp -R public/* dist/"
+  },
+  "devDependencies": {
+    "@gameroman/config": "0.3.0"
   }
 }

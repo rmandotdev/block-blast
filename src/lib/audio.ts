@@ -4,8 +4,8 @@ let soundEnabled = storage.getSoundEnabled();
 let audioCtx: AudioContext;
 
 export function toggleSoundEnabled(): boolean {
-  storage.setSoundEnabled(!soundEnabled);
-  return !soundEnabled;
+  storage.setSoundEnabled((soundEnabled = !soundEnabled));
+  return soundEnabled;
 }
 
 export function getSoundEnabled(): boolean {
@@ -70,14 +70,14 @@ export const SFX = {
     const shift = Math.min(combo, 3);
     for (let i = 0; i < count; i++) {
       const idx = Math.min(i + shift, baseNotes.length - 1);
-      playTone(baseNotes[idx], "sine", 0.24, 0.13, i * 0.055);
-      playTone(baseNotes[idx] * 2, "triangle", 0.16, 0.04, i * 0.055);
+      playTone(baseNotes[idx]!, "sine", 0.24, 0.13, i * 0.055);
+      playTone(baseNotes[idx]! * 2, "triangle", 0.16, 0.04, i * 0.055);
     }
   },
   gameOver() {
     const notes = [392.0, 349.23, 329.63, 261.63];
     for (let i = 0; i < notes.length; i++) {
-      playTone(notes[i], "triangle", 0.26, 0.12, i * 0.13);
+      playTone(notes[i]!, "triangle", 0.26, 0.12, i * 0.13);
     }
   },
 };

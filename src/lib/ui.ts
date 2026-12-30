@@ -39,3 +39,8 @@ export const btnCancelRestart = document.getElementById(
 export const btnConfirmRestart = document.getElementById(
   "btn-confirm-restart",
 ) as HTMLElement;
+
+export function updateSoundIcon(soundEnabled: boolean) {
+  iconSoundOn.style.display = soundEnabled ? "block" : "none";
+  iconSoundOff.style.display = soundEnabled ? "none" : "block";
+}
