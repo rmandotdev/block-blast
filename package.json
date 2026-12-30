@@ -12,6 +12,6 @@
   },
   "devDependencies": {
     "@gameroman/config": "0.3.0",
-    "block-blast": "https://pkg.pr.new/block-blast@10614ab"
+    "block-blast": "0.1.0"
   }
 }
