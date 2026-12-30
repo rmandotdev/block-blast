@@ -3,7 +3,12 @@ import * as board from "./lib/board";
 import * as config from "./lib/config";
 import * as drag from "./lib/drag";
 import * as layout from "./lib/layout";
-import { drawBevelBlock, drawPieceCentered, roundRectPath } from "./lib/render";
+import {
+  drawBevelBlock,
+  drawPieceCentered,
+  getCellRect,
+  roundRectPath,
+} from "./lib/render";
 import * as storage from "./lib/storage";
 import * as ui from "./lib/ui";
 
@@ -182,7 +187,7 @@ function main() {
       var boardEmpty = true;
       for (var er = 0; er < config.GRID_SIZE; er++) {
         for (var ec = 0; ec < config.GRID_SIZE; ec++) {
-          if (board.board[er][ec] !== -1) {
+          if (board.board[er]![ec] !== -1) {
             boardEmpty = false;
             break;
           }
@@ -274,14 +279,6 @@ function main() {
   /* =========================================================
          9. PARTICLES & FLOATING TEXTS
          ========================================================= */
-  function getCellRect(row: number, col: number) {
-    const step = layout.state.cellSize + layout.state.cellGap;
-    return {
-      x: layout.state.boardX + layout.state.boardPad + col * step,
-      y: layout.state.boardY + layout.state.boardPad + row * step,
-      size: layout.state.cellSize,
-    };
-  }
 
   function spawnCellParticles(row: number, col: number, colorIdx: number) {
     var rect = getCellRect(row, col);
@@ -369,8 +366,8 @@ function main() {
     var bestDist = 85;
     for (var i = 0; i < 3; i++) {
       if (!board.tray[i] || board.tray[i].returning) continue;
-      var dx = px - layout.state.slotCenters[i].x;
-      var dy = py - layout.state.slotCenters[i].y;
+      var dx = px - layout.state.slotCenters[i]!.x;
+      var dy = py - layout.state.slotCenters[i]!.y;
       var d = Math.sqrt(dx * dx + dy * dy);
       if (d < bestDist) {
         bestDist = d;
@@ -721,8 +718,8 @@ function main() {
       if (!p) continue;
       p.scale += (p.targetScale - p.scale) * Math.min(1, dt * 14);
       if (p.returning) {
-        var targetX = layout.state.slotCenters[i].x;
-        var targetY = layout.state.slotCenters[i].y;
+        var targetX = layout.state.slotCenters[i]!.x;
+        var targetY = layout.state.slotCenters[i]!.y;
         p.x += (targetX - p.x) * Math.min(1, dt * 18);
         p.y += (targetY - p.y) * Math.min(1, dt * 18);
         if (Math.abs(p.x - targetX) < 1 && Math.abs(p.y - targetY) < 1) {
@@ -747,15 +744,15 @@ function main() {
 
     // Clear flashes
     for (var f = clearFlashes.length - 1; f >= 0; f--) {
-      clearFlashes[f].life -= dt;
-      if (clearFlashes[f].life <= 0) {
+      clearFlashes[f]!.life -= dt;
+      if (clearFlashes[f]!.life <= 0) {
         clearFlashes.splice(f, 1);
       }
     }
 
     // Particles
     for (var pt = particles.length - 1; pt >= 0; pt--) {
-      var part = particles[pt];
+      var part = particles[pt]!;
       part.life -= dt;
       if (part.life <= 0) {
         particles.splice(pt, 1);
@@ -769,7 +766,7 @@ function main() {
 
     // Floating texts
     for (var ft = floatingTexts.length - 1; ft >= 0; ft--) {
-      var ftxt = floatingTexts[ft];
+      var ftxt = floatingTexts[ft]!;
       ftxt.life -= dt;
       if (ftxt.life <= 0) {
         floatingTexts.splice(ft, 1);
@@ -876,7 +873,7 @@ function main() {
             Math.max(3, rect.size * 0.16),
           );
           ui.ctx.fillStyle =
-            config.BLOCK_COLORS[drag.state.piece.colorIdx].glow;
+            config.BLOCK_COLORS[drag.state.piece.colorIdx]!.glow;
           ui.ctx.fill();
         }
       }

@@ -140,3 +140,15 @@ export function drawPieceCentered(
     );
   }
 }
+
+export function getCellRect(
+  row: number,
+  col: number,
+): { x: number; y: number; size: number } {
+  const step = layout.state.cellSize + layout.state.cellGap;
+  return {
+    x: layout.state.boardX + layout.state.boardPad + col * step,
+    y: layout.state.boardY + layout.state.boardPad + row * step,
+    size: layout.state.cellSize,
+  };
+}
