@@ -6,13 +6,13 @@
       "name": "block-blast",
       "devDependencies": {
         "@gameroman/config": "0.3.0",
-        "block-blast": "0.0.1",
+        "block-blast": "0.1.0",
       },
     },
   },
   "packages": {
     "@gameroman/config": ["@gameroman/config@0.3.0", "", { "peerDependencies": { "@biomejs/biome": "^2.5.12", "oxfmt": ">=0.67.0", "oxlint": "^1.82.0", "oxlint-tsgolint": "^0.25.0 || ^7.0.2001", "typescript": "^6.0.3 || ^7.0.2" }, "optionalPeers": ["@biomejs/biome", "oxfmt", "oxlint", "oxlint-tsgolint", "typescript"] }, "sha512-UOpT40OTXiIz6P9kh+tw7GDTu1Ty6O5HGMI5aSsjs09YpB7iorPdhZXOCLEqwG0TwB5bon7nQCB7o6XxBQUsmA=="],
 
-    "block-blast": ["block-blast@0.0.1", "", {}, "sha512-rMRbs1pNuSaRNpHCZ3PAwAhgD7Ij8HWruarr4ehwtRkltqUp8te20UQ3BYdyya5L0+e88qG4sLfoJ0zNHbOPPw=="],
+    "block-blast": ["block-blast@0.1.0", "", {}, "sha512-+pNFDqUdc+aPcV2SM5pr36aK363YNF3ElOQkvE2DcFAUrr5fk63/VVsN93MePhFjLkU/aQnCs5Zdv4UNAQP6/g=="],
   }
 }
