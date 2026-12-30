@@ -377,69 +377,6 @@ function main() {
     return bestIdx;
   }
 
-  function updateDragHover() {
-    if (!drag.state.active || !drag.state.piece) return;
-    var shape = drag.state.piece.shape;
-    var step = layout.state.cellSize + layout.state.cellGap;
-
-    // Top-left corner of the dragged piece's bounding box in board coordinates
-    var pieceW = shape.w * step - layout.state.cellGap;
-    var pieceH = shape.h * step - layout.state.cellGap;
-    var topLeftX = drag.state.curX - pieceW * 0.5;
-    var topLeftY = drag.state.curY - drag.state.liftOffset - pieceH * 0.5;
-
-    var rawCol =
-      (topLeftX - (layout.state.boardX + layout.state.boardPad)) / step;
-    var rawRow =
-      (topLeftY - (layout.state.boardY + layout.state.boardPad)) / step;
-
-    var snapCol = Math.round(rawCol);
-    var snapRow = Math.round(rawRow);
-
-    var valid = false;
-    if (board.canPlaceShapeAt(shape, snapRow, snapCol)) {
-      valid = true;
-    } else {
-      // Forgiving 0.45-cell magnetic snap check on immediate neighbors
-      var bestDist = 0.55;
-      const offsets = [
-        [-1, 0],
-        [1, 0],
-        [0, -1],
-        [0, 1],
-      ] as const;
-      for (const offset of offsets) {
-        var nr = snapRow + offset[0];
-        var nc = snapCol + offset[1];
-        if (board.canPlaceShapeAt(shape, nr, nc)) {
-          var dist = Math.sqrt(
-            (nr - rawRow) * (nr - rawRow) + (nc - rawCol) * (nc - rawCol),
-          );
-          if (dist < bestDist) {
-            bestDist = dist;
-            snapRow = nr;
-            snapCol = nc;
-            valid = true;
-          }
-        }
-      }
-    }
-
-    drag.state.hoverValid = valid;
-    if (valid) {
-      drag.state.hoverRow = snapRow;
-      drag.state.hoverCol = snapCol;
-      var clears = board.computePotentialClears(shape, snapRow, snapCol);
-      drag.state.previewRows = clears.rows;
-      drag.state.previewCols = clears.cols;
-    } else {
-      drag.state.hoverRow = -1;
-      drag.state.hoverCol = -1;
-      drag.state.previewRows = [];
-      drag.state.previewCols = [];
-    }
-  }
-
   function startDrag(
     px: number,
     py: number,
@@ -473,21 +410,12 @@ function main() {
     drag.state.previewCols = [];
 
     audio.SFX.pickup();
-    updateDragHover();
-  }
-
-  function moveDrag(px: number, py: number) {
-    if (!drag.state.active) return;
-    drag.state.pointerX = px;
-    drag.state.pointerY = py;
-    drag.state.curX = px;
-    drag.state.curY = py;
-    updateDragHover();
+    drag.updateDragHover();
   }
 
   function endDrag() {
     if (!drag.state.active) return;
-    updateDragHover();
+    drag.updateDragHover();
 
     const piece = drag.state.piece!;
     var slotIdx = drag.state.slotIndex;
@@ -551,7 +479,7 @@ function main() {
       for (const ct of e.changedTouches) {
         if (ct.identifier === drag.state.touchId) {
           var pt = getCanvasPoint(ct.clientX, ct.clientY);
-          moveDrag(pt.x, pt.y);
+          drag.moveDrag(pt.x, pt.y);
           break;
         }
       }
@@ -596,7 +524,7 @@ function main() {
   window.addEventListener("mousemove", function (e) {
     if (!drag.state.active || drag.state.isTouch) return;
     var pt = getCanvasPoint(e.clientX, e.clientY);
-    moveDrag(pt.x, pt.y);
+    drag.moveDrag(pt.x, pt.y);
   });
 
   window.addEventListener("mouseup", function () {
