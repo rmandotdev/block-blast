@@ -9,7 +9,7 @@ import {
   getCellRect,
   roundRectPath,
 } from "./lib/render";
-import * as storage from "./lib/storage";
+import { addScore, getScoreState, resetScore } from "./lib/score";
 import * as ui from "./lib/ui";
 
 interface ClearFlash {
@@ -38,10 +38,7 @@ function main() {
          4. GAME STATE
          ========================================================= */
 
-  var score = 0;
   var displayScore = 0;
-  var bestScore = storage.getBestScore();
-  var isNewBest = false;
 
   var comboCount = 0;
   var movesSinceClear = 0; // Combo stays alive for up to 3 placements without a clear
@@ -260,20 +257,6 @@ function main() {
 
     addScore(gained);
     ui.updateComboUI(comboCount);
-  }
-
-  function addScore(points: number) {
-    score += points;
-    if (score > bestScore) {
-      bestScore = score;
-      isNewBest = true;
-      storage.setBestScore(bestScore);
-      ui.bestEl.textContent = String(bestScore);
-    }
-    ui.scoreEl.classList.remove("bump");
-    // Force reflow for crisp CSS bump
-    void ui.scoreEl.offsetWidth;
-    ui.scoreEl.classList.add("bump");
   }
 
   /* =========================================================
@@ -547,7 +530,7 @@ function main() {
 
   ui.btnRestart.addEventListener("click", function () {
     audio.unlockAudio();
-    if (score > 0 && gameState === "playing") {
+    if (getScoreState().score > 0 && gameState === "playing") {
       ui.restartOverlay.classList.add("visible");
     } else {
       startNewGame();
@@ -570,6 +553,7 @@ function main() {
 
   function showGameOver() {
     gameState = "gameover";
+    const { bestScore, isNewBest, score } = getScoreState();
     ui.finalScoreEl.textContent = String(score);
     ui.finalBestEl.textContent = String(bestScore);
     if (isNewBest && score > 0) {
@@ -582,9 +566,8 @@ function main() {
 
   function startNewGame() {
     board.initBoard();
-    score = 0;
+    resetScore();
     displayScore = 0;
-    isNewBest = false;
     comboCount = 0;
     movesSinceClear = 0;
     gameState = "playing";
@@ -597,7 +580,7 @@ function main() {
     drag.state.piece = null;
 
     ui.scoreEl.textContent = "0";
-    ui.bestEl.textContent = String(bestScore);
+    ui.bestEl.textContent = String(getScoreState().bestScore);
     ui.updateComboUI(comboCount);
     board.refillTray();
     updateTrayFitStatus();
@@ -607,6 +590,7 @@ function main() {
          12. UPDATE & RENDER LOOP (60FPS)
          ========================================================= */
   function update(dt: number): void {
+    const { score } = getScoreState();
     // Smooth score count-up
     if (displayScore < score) {
       var diff = score - displayScore;
@@ -667,7 +651,7 @@ function main() {
         (drag.state.pointerX - drag.state.curX) * Math.min(1, dt * 32);
       drag.state.curY +=
         (drag.state.pointerY - drag.state.curY) * Math.min(1, dt * 32);
-      updateDragHover();
+      drag.updateDragHover();
     }
 
     // Clear flashes
