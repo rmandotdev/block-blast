@@ -1,5 +1,5 @@
+import { GRID_SIZE } from "block-blast";
 import type { TrayView } from "./board";
-import * as config from "./config";
 import * as ui from "./ui";
 
 export const state = {
@@ -46,8 +46,7 @@ export function resizeLayout(tray: TrayView): void {
   const boardPad = Math.max(6, Math.floor(boardSize * 0.025));
   const innerSize = boardSize - boardPad * 2;
   const cellGap = Math.max(2, Math.floor(innerSize * 0.012));
-  const cellSize =
-    (innerSize - cellGap * (config.GRID_SIZE - 1)) / config.GRID_SIZE;
+  const cellSize = (innerSize - cellGap * (GRID_SIZE - 1)) / GRID_SIZE;
 
   // Vertically center the board + tray assembly
   const gapBetween = Math.max(12, Math.min(26, wrapH * 0.03));

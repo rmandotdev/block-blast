@@ -1,3 +1,4 @@
+import { SFX } from "./audio";
 import { tray, type TrayPieceView } from "./board";
 import * as layout from "./layout";
 import { session } from "./session";
@@ -151,4 +152,40 @@ export function findTraySlotHit(px: number, py: number): number {
     }
   }
   return bestIdx;
+}
+
+export function startDrag(
+  px: number,
+  py: number,
+  isTouch: boolean,
+  touchId: number | null,
+) {
+  if (session.gameState !== "playing" || state.active) return;
+  var slotIdx = findTraySlotHit(px, py);
+  if (slotIdx === -1) return;
+
+  var piece = tray[slotIdx]!;
+  tray[slotIdx] = null;
+
+  state.active = true;
+  state.slotIndex = slotIdx;
+  state.piece = piece;
+  state.isTouch = isTouch;
+  state.touchId = touchId;
+  state.pointerX = px;
+  state.pointerY = py;
+  state.curX = piece.x;
+  state.curY = piece.y;
+  state.scale = piece.scale;
+  state.liftOffset = 0;
+  // Lift piece upward on touch so finger never obscures target cells
+  state.targetLift = isTouch
+    ? Math.max(76, Math.min(98, layout.state.cellSize * 2.15))
+    : 0;
+  state.hoverValid = false;
+  state.previewRows = [];
+  state.previewCols = [];
+
+  SFX.pickup();
+  updateDragHover();
 }

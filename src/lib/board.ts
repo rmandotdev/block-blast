@@ -1,5 +1,5 @@
 import type { Shape } from "block-blast";
-import * as config from "./config";
+import { GRID_SIZE } from "block-blast";
 import * as layout from "./layout";
 import { session } from "./session";
 
@@ -25,8 +25,8 @@ export const tray: TrayView = [null, null, null];
 export let cellAnims: { scale: number }[][] = [];
 
 export function initCellAnims() {
-  cellAnims = Array.from({ length: config.GRID_SIZE }, () =>
-    Array.from({ length: config.GRID_SIZE }, () => ({ scale: 1 })),
+  cellAnims = Array.from({ length: GRID_SIZE }, () =>
+    Array.from({ length: GRID_SIZE }, () => ({ scale: 1 })),
   );
 }
 
