@@ -4,16 +4,35 @@ import * as config from "./lib/config";
 import * as drag from "./lib/drag";
 import * as layout from "./lib/layout";
 import { drawBevelBlock, drawPieceCentered, roundRectPath } from "./lib/render";
-import { SHAPES } from "./lib/shapes";
 import * as storage from "./lib/storage";
 import * as ui from "./lib/ui";
+
+interface ClearFlash {
+  row: number;
+  col: number;
+  colorIdx: number;
+  life: number;
+  maxLife: number;
+}
+
+interface Particle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  size: number;
+  color: string;
+  life: number;
+  maxLife: number;
+  rot: number;
+  vrot: number;
+}
 
 function main() {
   /* =========================================================
          4. GAME STATE
          ========================================================= */
 
-  var tray: (board.TrayPiece | null)[] = [null, null, null];
   var score = 0;
   var displayScore = 0;
   var bestScore = storage.getBestScore();
@@ -26,9 +45,9 @@ function main() {
   var noMovesTimer = 0;
 
   // Visual effects
-  var particles = [];
-  var floatingTexts = [];
-  var clearFlashes = []; // { row, col, colorIdx, life, maxLife }
+  var particles: Particle[] = [];
+  var floatingTexts: FloatingText[] = [];
+  var clearFlashes: ClearFlash[] = []; // { row, col, colorIdx, life, maxLife }
   var shakeTime = 0;
   var shakeIntensity = 0;
 
@@ -36,49 +55,11 @@ function main() {
          7. BOARD LOGIC & SMART PIECE GENERATOR
          ========================================================= */
 
-  function refillTray() {
-    var newShapes = [
-      board.pickWeightedShape(),
-      board.pickWeightedShape(),
-      board.pickWeightedShape(),
-    ];
-
-    // Smart Piece Generator: ensure at least one piece can legally fit if any shape fits
-    var anyFits = false;
-    for (var i = 0; i < 3; i++) {
-      if (board.canShapeFitAnywhere(newShapes[i])) {
-        anyFits = true;
-        break;
-      }
-    }
-
-    if (!anyFits) {
-      var fittingShapes = [];
-      for (var s = 0; s < SHAPES.length; s++) {
-        if (board.canShapeFitAnywhere(SHAPES[s])) {
-          fittingShapes.push(SHAPES[s]);
-        }
-      }
-      if (fittingShapes.length > 0) {
-        var replaceSlot = Math.floor(Math.random() * 3);
-        var chosen =
-          fittingShapes[Math.floor(Math.random() * fittingShapes.length)];
-        newShapes[replaceSlot] = chosen;
-      }
-    }
-
-    for (var j = 0; j < 3; j++) {
-      tray[j] = board.createTrayPiece(newShapes[j], j);
-    }
-
-    updateTrayFitStatus();
-  }
-
   function updateTrayFitStatus() {
     var remaining = 0;
     var anyCanFit = false;
     for (var i = 0; i < 3; i++) {
-      const tp = tray[i];
+      const tp = board.tray[i];
       if (tp) {
         remaining++;
         tp.canFit = board.canShapeFitAnywhere(tp.shape);
@@ -103,48 +84,12 @@ function main() {
   /* =========================================================
          8. PLACEMENT, LINE CLEARS, COMBOS & SCORING
          ========================================================= */
-  function computePotentialClears(shape, row, col) {
-    // Temporarily mark cells to check completed rows/cols
-    var tempSet = {};
-    for (var i = 0; i < shape.cells.length; i++) {
-      var rr = row + shape.cells[i][1];
-      var cc = col + shape.cells[i][0];
-      tempSet[rr + "," + cc] = true;
-    }
 
-    var fullRows = [];
-    var fullCols = [];
-
-    for (var r = 0; r < config.GRID_SIZE; r++) {
-      var rowFull = true;
-      for (var c = 0; c < config.GRID_SIZE; c++) {
-        if (board.board[r][c] === -1 && !tempSet[r + "," + c]) {
-          rowFull = false;
-          break;
-        }
-      }
-      if (rowFull) fullRows.push(r);
-    }
-
-    for (var c2 = 0; c2 < config.GRID_SIZE; c2++) {
-      var colFull = true;
-      for (var r2 = 0; r2 < config.GRID_SIZE; r2++) {
-        if (board.board[r2][c2] === -1 && !tempSet[r2 + "," + c2]) {
-          colFull = false;
-          break;
-        }
-      }
-      if (colFull) fullCols.push(c2);
-    }
-
-    return { rows: fullRows, cols: fullCols };
-  }
-
-  function placePiece(piece, row, col) {
+  function placePiece(piece: board.TrayPiece, row: number, col: number) {
     var cells = piece.shape.cells;
-    for (var i = 0; i < cells.length; i++) {
-      var r = row + cells[i][1];
-      var c = col + cells[i][0];
+    for (const cell of cells) {
+      var r = row + cell[1];
+      var c = col + cell[0];
       board.board[r][c] = piece.colorIdx;
       board.cellAnims[r][c].scale = 1.24; // Snap bounce
     }
@@ -190,8 +135,7 @@ function main() {
 
       // Clear cells & spawn shatter particles
       var clearedMap = {};
-      for (var ri = 0; ri < fullRows.length; ri++) {
-        var fr = fullRows[ri];
+      for (const fr of fullRows) {
         for (var fc = 0; fc < config.GRID_SIZE; fc++) {
           clearedMap[fr + "," + fc] = board.board[fr][fc];
         }
@@ -310,10 +254,10 @@ function main() {
     }
 
     addScore(gained);
-    updateComboUI();
+    ui.updateComboUI(comboCount);
   }
 
-  function addScore(points) {
+  function addScore(points: number) {
     score += points;
     if (score > bestScore) {
       bestScore = score;
@@ -327,20 +271,11 @@ function main() {
     ui.scoreEl.classList.add("bump");
   }
 
-  function updateComboUI() {
-    if (comboCount >= 2) {
-      ui.comboPillEl.textContent = "COMBO x" + comboCount;
-      ui.comboPillEl.classList.add("active");
-    } else {
-      ui.comboPillEl.classList.remove("active");
-    }
-  }
-
   /* =========================================================
          9. PARTICLES & FLOATING TEXTS
          ========================================================= */
-  function getCellRect(row, col) {
-    var step = layout.state.cellSize + layout.state.cellGap;
+  function getCellRect(row: number, col: number) {
+    const step = layout.state.cellSize + layout.state.cellGap;
     return {
       x: layout.state.boardX + layout.state.boardPad + col * step,
       y: layout.state.boardY + layout.state.boardPad + row * step,
@@ -348,11 +283,11 @@ function main() {
     };
   }
 
-  function spawnCellParticles(row, col, colorIdx) {
+  function spawnCellParticles(row: number, col: number, colorIdx: number) {
     var rect = getCellRect(row, col);
     var cx = rect.x + rect.size * 0.5;
     var cy = rect.y + rect.size * 0.5;
-    var colObj = config.BLOCK_COLORS[colorIdx] || config.BLOCK_COLORS[0];
+    var colObj = config.BLOCK_COLORS[colorIdx] || config.BLOCK_COLORS[0]!;
 
     // 4 lightweight particles per cleared cell (keeps 60fps on iPhone 6s)
     for (var i = 0; i < 4; i++) {
@@ -373,7 +308,23 @@ function main() {
     }
   }
 
-  function spawnFloatingText(x, y, text, color, fontSize) {
+  type FloatingText = {
+    x: number;
+    y: number;
+    text: string;
+    color: string;
+    fontSize: number;
+    life: number;
+    maxLife: number;
+  };
+
+  function spawnFloatingText(
+    x: number,
+    y: number,
+    text: string,
+    color: string,
+    fontSize: number,
+  ) {
     // Clamp within ui.canvas bounds
     var safeX = Math.max(70, Math.min(layout.state.width - 70, x));
     var safeY = Math.max(40, Math.min(layout.state.height - 60, y));
@@ -391,16 +342,13 @@ function main() {
   /* =========================================================
          10. INPUT HANDLING (TOUCH + MOUSE, iOS 12 SAFE)
          ========================================================= */
-  function getCanvasPoint(clientX, clientY) {
-    var rect = ui.canvas.getBoundingClientRect();
-    return {
-      x: clientX - rect.left,
-      y: clientY - rect.top,
-    };
+  function getCanvasPoint(clientX: number, clientY: number) {
+    const rect = ui.canvas.getBoundingClientRect();
+    return { x: clientX - rect.left, y: clientY - rect.top };
   }
 
-  function findTraySlotHit(px, py) {
-    // Generous hitbox across the entire tray area
+  function findTraySlotHit(px: number, py: number) {
+    // Generous hitbox across the entire board.tray area
     if (
       py < layout.state.trayY - 18 ||
       py > layout.state.trayY + layout.state.trayH + 40
@@ -413,14 +361,14 @@ function main() {
     if (idx < 0) idx = 0;
     if (idx > 2) idx = 2;
 
-    if (tray[idx] && !tray[idx].returning) {
+    if (board.tray[idx] && !board.tray[idx].returning) {
       return idx;
     }
     // Fallback: check nearest available slot within generous distance
     var bestIdx = -1;
     var bestDist = 85;
     for (var i = 0; i < 3; i++) {
-      if (!tray[i] || tray[i].returning) continue;
+      if (!board.tray[i] || board.tray[i].returning) continue;
       var dx = px - layout.state.slotCenters[i].x;
       var dy = py - layout.state.slotCenters[i].y;
       var d = Math.sqrt(dx * dx + dy * dy);
@@ -457,15 +405,15 @@ function main() {
     } else {
       // Forgiving 0.45-cell magnetic snap check on immediate neighbors
       var bestDist = 0.55;
-      var offsets = [
+      const offsets = [
         [-1, 0],
         [1, 0],
         [0, -1],
         [0, 1],
-      ];
-      for (var i = 0; i < offsets.length; i++) {
-        var nr = snapRow + offsets[i][0];
-        var nc = snapCol + offsets[i][1];
+      ] as const;
+      for (const offset of offsets) {
+        var nr = snapRow + offset[0];
+        var nc = snapCol + offset[1];
         if (board.canPlaceShapeAt(shape, nr, nc)) {
           var dist = Math.sqrt(
             (nr - rawRow) * (nr - rawRow) + (nc - rawCol) * (nc - rawCol),
@@ -484,7 +432,7 @@ function main() {
     if (valid) {
       drag.state.hoverRow = snapRow;
       drag.state.hoverCol = snapCol;
-      var clears = computePotentialClears(shape, snapRow, snapCol);
+      var clears = board.computePotentialClears(shape, snapRow, snapCol);
       drag.state.previewRows = clears.rows;
       drag.state.previewCols = clears.cols;
     } else {
@@ -495,13 +443,18 @@ function main() {
     }
   }
 
-  function startDrag(px, py, isTouch, touchId) {
+  function startDrag(
+    px: number,
+    py: number,
+    isTouch: boolean,
+    touchId: number | null,
+  ) {
     if (gameState !== "playing" || drag.state.active) return;
     var slotIdx = findTraySlotHit(px, py);
     if (slotIdx === -1) return;
 
-    var piece = tray[slotIdx];
-    tray[slotIdx] = null;
+    var piece = board.tray[slotIdx]!;
+    board.tray[slotIdx] = null;
 
     drag.state.active = true;
     drag.state.slotIndex = slotIdx;
@@ -539,33 +492,33 @@ function main() {
     if (!drag.state.active) return;
     updateDragHover();
 
-    var piece = drag.state.piece;
+    const piece = drag.state.piece!;
     var slotIdx = drag.state.slotIndex;
 
     if (drag.state.hoverValid) {
       placePiece(piece, drag.state.hoverRow, drag.state.hoverCol);
 
-      // Check if all 3 tray slots are now empty
+      // Check if all 3 board.tray slots are now empty
       var allEmpty = true;
       for (var i = 0; i < 3; i++) {
-        if (tray[i] !== null) {
+        if (board.tray[i] !== null) {
           allEmpty = false;
           break;
         }
       }
       if (allEmpty) {
-        refillTray();
-      } else {
-        updateTrayFitStatus();
+        board.refillTray();
       }
+
+      updateTrayFitStatus();
     } else {
-      // Spring back to tray slot
+      // Spring back to board.tray slot
       piece.x = drag.state.curX;
       piece.y = drag.state.curY - drag.state.liftOffset;
       piece.scale = drag.state.scale;
       piece.targetScale = layout.state.trayScale;
       piece.returning = true;
-      tray[slotIdx] = piece;
+      board.tray[slotIdx] = piece;
       audio.SFX.invalid();
     }
 
@@ -585,7 +538,7 @@ function main() {
       e.preventDefault();
       audio.unlockAudio();
       if (e.changedTouches.length > 0 && !drag.state.active) {
-        var t = e.changedTouches[0];
+        var t = e.changedTouches[0]!;
         var pt = getCanvasPoint(t.clientX, t.clientY);
         startDrag(pt.x, pt.y, true, t.identifier);
       }
@@ -598,12 +551,9 @@ function main() {
     function (e) {
       e.preventDefault();
       if (!drag.state.active || !drag.state.isTouch) return;
-      for (var i = 0; i < e.changedTouches.length; i++) {
-        if (e.changedTouches[i].identifier === drag.state.touchId) {
-          var pt = getCanvasPoint(
-            e.changedTouches[i].clientX,
-            e.changedTouches[i].clientY,
-          );
+      for (const ct of e.changedTouches) {
+        if (ct.identifier === drag.state.touchId) {
+          var pt = getCanvasPoint(ct.clientX, ct.clientY);
           moveDrag(pt.x, pt.y);
           break;
         }
@@ -617,8 +567,8 @@ function main() {
     function (e) {
       e.preventDefault();
       if (!drag.state.active || !drag.state.isTouch) return;
-      for (var i = 0; i < e.changedTouches.length; i++) {
-        if (e.changedTouches[i].identifier === drag.state.touchId) {
+      for (const ct of e.changedTouches) {
+        if (ct.identifier === drag.state.touchId) {
           endDrag();
           break;
         }
@@ -723,8 +673,9 @@ function main() {
 
     ui.scoreEl.textContent = "0";
     ui.bestEl.textContent = String(bestScore);
-    updateComboUI();
-    refillTray();
+    ui.updateComboUI(comboCount);
+    board.refillTray();
+    updateTrayFitStatus();
   }
 
   /* =========================================================
@@ -766,7 +717,7 @@ function main() {
 
     // Tray piece spawn pop-in & spring-back animation
     for (var i = 0; i < 3; i++) {
-      var p = tray[i];
+      var p = board.tray[i];
       if (!p) continue;
       p.scale += (p.targetScale - p.scale) * Math.min(1, dt * 14);
       if (p.returning) {
@@ -891,7 +842,7 @@ function main() {
           var drawColorIdx =
             inPreviewLine && drag.state.piece
               ? drag.state.piece.colorIdx
-              : board.board[r][c];
+              : board.board[r]![c]!;
           drawBevelBlock(
             ui.ctx,
             rect.x - offset,
@@ -934,9 +885,9 @@ function main() {
     // 3. Draw Ghost Preview on Grid
     if (drag.state.active && drag.state.hoverValid && drag.state.piece) {
       var gCells = drag.state.piece.shape.cells;
-      for (var gi = 0; gi < gCells.length; gi++) {
-        var gr = drag.state.hoverRow + gCells[gi][1];
-        var gc = drag.state.hoverCol + gCells[gi][0];
+      for (const gCell of gCells) {
+        var gr = drag.state.hoverRow + gCell[1];
+        var gc = drag.state.hoverCol + gCell[0];
         var gRect = getCellRect(gr, gc);
         drawBevelBlock(
           ui.ctx,
@@ -951,8 +902,7 @@ function main() {
     }
 
     // 4. Draw Line-Clear Flash & Shrink Tiles
-    for (var fl = 0; fl < clearFlashes.length; fl++) {
-      var cf = clearFlashes[fl];
+    for (const cf of clearFlashes) {
       var progress = cf.life / cf.maxLife;
       var fRect = getCellRect(cf.row, cf.col);
       var fSize = fRect.size * progress;
@@ -973,7 +923,7 @@ function main() {
 
     // 5. Draw 3-Piece Tray
     for (var ti = 0; ti < 3; ti++) {
-      var tp = tray[ti];
+      var tp = board.tray[ti];
       if (!tp) continue;
       var isUnplaceable = !tp.canFit && !tp.returning;
       drawPieceCentered(
@@ -1008,7 +958,7 @@ function main() {
     }
 
     // 7. Draw Particles
-    for (var part of particles) {
+    for (const part of particles) {
       var pAlpha = Math.max(0, part.life / part.maxLife);
       ui.ctx.save();
       ui.ctx.globalAlpha = pAlpha;
@@ -1021,8 +971,7 @@ function main() {
     }
 
     // 8. Draw Floating Callouts
-    for (var fi = 0; fi < floatingTexts.length; fi++) {
-      var ftxt = floatingTexts[fi];
+    for (const ftxt of floatingTexts) {
       var tAlpha = Math.min(1, (ftxt.life / ftxt.maxLife) * 1.6);
       ui.ctx.save();
       ui.ctx.globalAlpha = tAlpha;
@@ -1058,9 +1007,9 @@ function main() {
   /* =========================================================
          13. BOOTSTRAP & RESIZE LISTENERS
          ========================================================= */
-  window.addEventListener("resize", () => layout.resizeLayout(tray));
+  window.addEventListener("resize", () => layout.resizeLayout(board.tray));
   window.addEventListener("orientationchange", function () {
-    setTimeout(() => layout.resizeLayout(tray), 180);
+    setTimeout(() => layout.resizeLayout(board.tray), 180);
   });
 
   // Prevent iOS Safari bounce scroll on document body
@@ -1076,7 +1025,7 @@ function main() {
 
   window.onload = function () {
     ui.updateSoundIcon(audio.getSoundEnabled());
-    layout.resizeLayout(tray);
+    layout.resizeLayout(board.tray);
     startNewGame();
     window.requestAnimationFrame(loop);
   };

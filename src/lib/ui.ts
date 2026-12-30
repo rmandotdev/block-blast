@@ -44,3 +44,12 @@ export function updateSoundIcon(soundEnabled: boolean) {
   iconSoundOn.style.display = soundEnabled ? "block" : "none";
   iconSoundOff.style.display = soundEnabled ? "none" : "block";
 }
+
+export function updateComboUI(comboCount: number) {
+  if (comboCount >= 2) {
+    comboPillEl.textContent = "COMBO x" + comboCount;
+    comboPillEl.classList.add("active");
+  } else {
+    comboPillEl.classList.remove("active");
+  }
+}

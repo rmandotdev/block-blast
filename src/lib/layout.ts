@@ -1,4 +1,4 @@
-import type { TrayPiece } from "./board";
+import type { Tray } from "./board";
 import * as config from "./config";
 import * as ui from "./ui";
 
@@ -22,7 +22,7 @@ export const state = {
   ],
 };
 
-export function resizeLayout(tray: (TrayPiece | null)[]): void {
+export function resizeLayout(tray: Tray): void {
   const wrapW = ui.canvasWrap.clientWidth || window.innerWidth;
   const wrapH = ui.canvasWrap.clientHeight || window.innerHeight - 64;
 

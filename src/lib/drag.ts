@@ -5,7 +5,7 @@ interface DragState {
   slotIndex: number;
   piece: TrayPiece | null;
   isTouch: boolean;
-  touchId: null;
+  touchId: number | null;
   pointerX: number;
   pointerY: number;
   curX: number;
