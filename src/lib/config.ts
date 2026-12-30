@@ -1,5 +1,3 @@
-export const GRID_SIZE = 8;
-
 // Vibrant glossy jewel-like Block Blast color palette
 export const BLOCK_COLORS = [
   {

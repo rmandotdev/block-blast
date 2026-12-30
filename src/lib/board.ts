@@ -1,11 +1,9 @@
-import * as config from "./config";
+import type { Shape } from "block-blast";
+import { GRID_SIZE } from "block-blast";
 import * as layout from "./layout";
-import type { Shape } from "./shapes";
-import { SHAPES, TOTAL_SHAPE_WEIGHT } from "./shapes";
+import { session } from "./session";
 
-export let board: number[][] = []; // 8x8 array of colorIndex (-1 if empty)
-
-export interface TrayPiece {
+export interface TrayPieceView {
   shape: Shape;
   colorIdx: number;
   x: number;
@@ -16,156 +14,61 @@ export interface TrayPiece {
   canFit: boolean;
 }
 
-export type Tray = (TrayPiece | null)[];
+export type TrayView = [
+  TrayPieceView | null,
+  TrayPieceView | null,
+  TrayPieceView | null,
+];
 
-export const tray: Tray = [null, null, null];
+export const tray: TrayView = [null, null, null];
 
-export let cellAnims: { scale: number }[][] = []; // 8x8 array of { scale: 1 } for placement bounce
+export let cellAnims: { scale: number }[][] = [];
 
-export function initBoard() {
-  board = [];
-  cellAnims = [];
-  for (let r = 0; r < config.GRID_SIZE; r++) {
-    const row = [];
-    const animRow = [];
-    for (let c = 0; c < config.GRID_SIZE; c++) {
-      row.push(-1);
-      animRow.push({ scale: 1 });
-    }
-    board.push(row);
-    cellAnims.push(animRow);
-  }
+export function initCellAnims() {
+  cellAnims = Array.from({ length: GRID_SIZE }, () =>
+    Array.from({ length: GRID_SIZE }, () => ({ scale: 1 })),
+  );
 }
 
-export function canPlaceShapeAt(
-  shape: Shape,
-  row: number,
-  col: number,
-): boolean {
-  const cells = shape.cells;
-  for (const cell of cells) {
-    const nr = row + cell[1];
-    const nc = col + cell[0];
-    if (nr < 0 || nr >= config.GRID_SIZE || nc < 0 || nc >= config.GRID_SIZE) {
-      return false;
-    }
-    if (board[nr]![nc] !== -1) {
-      return false;
-    }
-  }
-  return true;
+export interface TrayFitSummary {
+  remaining: number;
+  anyCanFit: boolean;
 }
 
-export function canShapeFitAnywhere(shape: Shape) {
-  const maxR = config.GRID_SIZE - shape.h;
-  const maxC = config.GRID_SIZE - shape.w;
-  for (let r = 0; r <= maxR; r++) {
-    for (let c = 0; c <= maxC; c++) {
-      if (canPlaceShapeAt(shape, r, c)) {
-        return true;
-      }
+export function syncTrayFromEngine(resetAnim = false): TrayFitSummary {
+  const engineTray = session.gameBoard.tray;
+  let remaining = 0;
+  let anyCanFit = false;
+
+  for (let i = 0; i < 3; i++) {
+    const piece = engineTray[i];
+    if (!piece) {
+      tray[i] = null;
+      continue;
     }
-  }
-  return false;
-}
 
-export function pickWeightedShape(): Shape {
-  const roll = Math.random() * TOTAL_SHAPE_WEIGHT;
-  let acc = 0;
-  for (const shape of SHAPES) {
-    acc += shape.weight;
-    if (roll <= acc) return shape;
-  }
-  return SHAPES[0]!;
-}
+    remaining += 1;
+    const canFit = session.gameBoard.canShapeFitAnywhere(piece.shape);
+    if (canFit) anyCanFit = true;
 
-export function createTrayPiece(shape: Shape, slotIndex: number): TrayPiece {
-  const colorIdx = Math.floor(Math.random() * config.BLOCK_COLORS.length);
-  return {
-    shape,
-    colorIdx: colorIdx,
-    x: layout.state.slotCenters[slotIndex]!.x,
-    y: layout.state.slotCenters[slotIndex]!.y,
-    scale: 0.05,
-    targetScale: layout.state.trayScale,
-    returning: false,
-    canFit: true,
-  };
-}
+    const slot = layout.state.slotCenters[i]!;
+    const existing = tray[i];
+    const reuse =
+      !resetAnim &&
+      existing?.shape === piece.shape &&
+      existing?.colorIdx === piece.colorIdx;
 
-export function computePotentialClears(
-  shape: Shape,
-  row: number,
-  col: number,
-): { rows: number[]; cols: number[] } {
-  // Temporarily mark cells to check completed rows/cols
-  const tempSet = new Set<string>();
-  for (const cell of shape.cells) {
-    const r = row + cell[1];
-    const c = col + cell[0];
-    tempSet.add(r + "," + c);
+    tray[i] = {
+      shape: piece.shape,
+      colorIdx: piece.colorIdx,
+      x: reuse ? existing.x : slot.x,
+      y: reuse ? existing.y : slot.y,
+      scale: reuse ? existing.scale : 0.05,
+      targetScale: layout.state.trayScale,
+      returning: reuse ? existing.returning : false,
+      canFit,
+    };
   }
 
-  const fullRows = [];
-  const fullCols = [];
-
-  for (let r = 0; r < config.GRID_SIZE; r++) {
-    let rowFull = true;
-    for (let c = 0; c < config.GRID_SIZE; c++) {
-      if (board[r]![c] === -1 && !tempSet.has(r + "," + c)) {
-        rowFull = false;
-        break;
-      }
-    }
-    if (rowFull) fullRows.push(r);
-  }
-
-  for (let c = 0; c < config.GRID_SIZE; c++) {
-    let colFull = true;
-    for (let r = 0; r < config.GRID_SIZE; r++) {
-      if (board[r]![c] === -1 && !tempSet.has(r + "," + c)) {
-        colFull = false;
-        break;
-      }
-    }
-    if (colFull) fullCols.push(c);
-  }
-
-  return { rows: fullRows, cols: fullCols };
-}
-
-export function refillTray() {
-  const newShapes = [
-    pickWeightedShape(),
-    pickWeightedShape(),
-    pickWeightedShape(),
-  ];
-
-  // Smart Piece Generator: ensure at least one piece can legally fit if any shape fits
-  let anyFits = false;
-  for (const newShape of newShapes) {
-    if (canShapeFitAnywhere(newShape)) {
-      anyFits = true;
-      break;
-    }
-  }
-
-  if (!anyFits) {
-    const fittingShapes = [];
-    for (const shape of SHAPES) {
-      if (canShapeFitAnywhere(shape)) {
-        fittingShapes.push(shape);
-      }
-    }
-    if (fittingShapes.length > 0) {
-      const replaceSlot = Math.floor(Math.random() * 3);
-      const chosen =
-        fittingShapes[Math.floor(Math.random() * fittingShapes.length)]!;
-      newShapes[replaceSlot] = chosen;
-    }
-  }
-
-  for (let j = 0; j < 3; j++) {
-    tray[j] = createTrayPiece(newShapes[j]!, j);
-  }
+  return { remaining, anyCanFit };
 }

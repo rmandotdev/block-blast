@@ -1,11 +1,12 @@
-import type { TrayPiece } from "./board";
-import { canPlaceShapeAt, computePotentialClears, tray } from "./board";
+import { SFX } from "./audio";
+import { tray, type TrayPieceView } from "./board";
 import * as layout from "./layout";
+import { session } from "./session";
 
 interface DragState {
   active: boolean;
   slotIndex: number;
-  piece: TrayPiece | null;
+  piece: TrayPieceView | null;
   isTouch: boolean;
   touchId: number | null;
   pointerX: number;
@@ -63,7 +64,7 @@ export function updateDragHover() {
   let snapRow = Math.round(rawRow);
 
   let valid = false;
-  if (canPlaceShapeAt(shape, snapRow, snapCol)) {
+  if (session.gameBoard.canPlaceShapeAt(shape, snapRow, snapCol)) {
     valid = true;
   } else {
     // Forgiving 0.45-cell magnetic snap check on immediate neighbors
@@ -77,7 +78,7 @@ export function updateDragHover() {
     for (const offset of offsets) {
       const nr = snapRow + offset[0];
       const nc = snapCol + offset[1];
-      if (canPlaceShapeAt(shape, nr, nc)) {
+      if (session.gameBoard.canPlaceShapeAt(shape, nr, nc)) {
         const dist = Math.sqrt(
           (nr - rawRow) * (nr - rawRow) + (nc - rawCol) * (nc - rawCol),
         );
@@ -95,7 +96,11 @@ export function updateDragHover() {
   if (valid) {
     state.hoverRow = snapRow;
     state.hoverCol = snapCol;
-    const clears = computePotentialClears(shape, snapRow, snapCol);
+    const clears = session.gameBoard.computePotentialClears(
+      shape,
+      snapRow,
+      snapCol,
+    );
     state.previewRows = clears.rows;
     state.previewCols = clears.cols;
   } else {
@@ -147,4 +152,40 @@ export function findTraySlotHit(px: number, py: number): number {
     }
   }
   return bestIdx;
+}
+
+export function startDrag(
+  px: number,
+  py: number,
+  isTouch: boolean,
+  touchId: number | null,
+) {
+  if (session.gameState !== "playing" || state.active) return;
+  var slotIdx = findTraySlotHit(px, py);
+  if (slotIdx === -1) return;
+
+  var piece = tray[slotIdx]!;
+  tray[slotIdx] = null;
+
+  state.active = true;
+  state.slotIndex = slotIdx;
+  state.piece = piece;
+  state.isTouch = isTouch;
+  state.touchId = touchId;
+  state.pointerX = px;
+  state.pointerY = py;
+  state.curX = piece.x;
+  state.curY = piece.y;
+  state.scale = piece.scale;
+  state.liftOffset = 0;
+  // Lift piece upward on touch so finger never obscures target cells
+  state.targetLift = isTouch
+    ? Math.max(76, Math.min(98, layout.state.cellSize * 2.15))
+    : 0;
+  state.hoverValid = false;
+  state.previewRows = [];
+  state.previewCols = [];
+
+  SFX.pickup();
+  updateDragHover();
 }

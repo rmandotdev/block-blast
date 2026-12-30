@@ -1,7 +1,7 @@
-import * as config from "./config";
-import type { Shape } from "./shapes";
+import type { Shape } from "block-blast";
 import * as layout from "./layout";
 import * as ui from "./ui";
+import { BLOCK_COLORS } from "./config";
 
 export function roundRectPath(
   c: CanvasRenderingContext2D,
@@ -36,7 +36,7 @@ export function drawBevelBlock(
   alpha: number,
   desaturate: boolean,
 ) {
-  const col = config.BLOCK_COLORS[colorIdx]!;
+  const col = BLOCK_COLORS[colorIdx]!;
   const r = Math.max(3, size * 0.17);
   const bevel = Math.max(2, size * 0.11);
 

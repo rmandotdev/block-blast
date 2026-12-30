@@ -1,8 +1,7 @@
+import { GRID_SIZE, type PlayPieceOutcome } from "block-blast";
 import * as audio from "./lib/audio";
 import * as board from "./lib/board";
-import * as config from "./lib/config";
 import * as drag from "./lib/drag";
-import { getGameState, setGameState } from "./lib/game-state";
 import * as layout from "./lib/layout";
 import {
   drawBevelBlock,
@@ -10,8 +9,9 @@ import {
   getCellRect,
   roundRectPath,
 } from "./lib/render";
-import { addScore, getScoreState, resetScore } from "./lib/score";
+import { session } from "./lib/session";
 import * as ui from "./lib/ui";
+import { BLOCK_COLORS } from "./lib/config";
 
 interface ClearFlash {
   row: number;
@@ -41,9 +41,6 @@ function main() {
 
   var displayScore = 0;
 
-  var comboCount = 0;
-  var movesSinceClear = 0; // Combo stays alive for up to 3 placements without a clear
-
   var noMovesTimer = 0;
 
   // Visual effects
@@ -57,20 +54,11 @@ function main() {
          7. BOARD LOGIC & SMART PIECE GENERATOR
          ========================================================= */
 
-  function updateTrayFitStatus() {
-    var remaining = 0;
-    var anyCanFit = false;
-    for (var i = 0; i < 3; i++) {
-      const tp = board.tray[i];
-      if (tp) {
-        remaining++;
-        tp.canFit = board.canShapeFitAnywhere(tp.shape);
-        if (tp.canFit) anyCanFit = true;
-      }
-    }
+  function updateTrayFitStatus(resetAnim = false) {
+    const { remaining, anyCanFit } = board.syncTrayFromEngine(resetAnim);
 
-    if (remaining > 0 && !anyCanFit && getGameState() === "playing") {
-      setGameState("nomoves");
+    if (remaining > 0 && !anyCanFit && session.gameState === "playing") {
+      session.gameState = "nomoves";
       noMovesTimer = 1.15;
       spawnFloatingText(
         layout.state.boardX + layout.state.boardSize * 0.5,
@@ -87,112 +75,37 @@ function main() {
          8. PLACEMENT, LINE CLEARS, COMBOS & SCORING
          ========================================================= */
 
-  function placePiece(piece: board.TrayPiece, row: number, col: number) {
-    var cells = piece.shape.cells;
-    for (const cell of cells) {
-      var r = row + cell[1];
-      var c = col + cell[0];
-      board.board[r][c] = piece.colorIdx;
-      board.cellAnims[r][c].scale = 1.24; // Snap bounce
+  function applyPlacementVfx(
+    piece: board.TrayPieceView,
+    row: number,
+    col: number,
+    outcome: PlayPieceOutcome,
+  ) {
+    const { result, pointsEarned, comboCount: nextCombo, isNewBest } = outcome;
+
+    // Snap bounce on placed cells
+    for (const cell of result.placedCells) {
+      board.cellAnims[cell.row]![cell.col]!.scale = 1.24;
     }
 
-    // Base placement points (+1 per block cell)
-    var gained = cells.length;
-
-    // Check completed rows & columns
-    var fullRows = [];
-    var fullCols = [];
-
-    for (var r2 = 0; r2 < config.GRID_SIZE; r2++) {
-      var rowOk = true;
-      for (var c2 = 0; c2 < config.GRID_SIZE; c2++) {
-        if (board.board[r2][c2] === -1) {
-          rowOk = false;
-          break;
-        }
-      }
-      if (rowOk) fullRows.push(r2);
-    }
-
-    for (var c3 = 0; c3 < config.GRID_SIZE; c3++) {
-      var colOk = true;
-      for (var r3 = 0; r3 < config.GRID_SIZE; r3++) {
-        if (board.board[r3][c3] === -1) {
-          colOk = false;
-          break;
-        }
-      }
-      if (colOk) fullCols.push(c3);
-    }
-
-    var totalLines = fullRows.length + fullCols.length;
-    var centerPx = getCellRect(
+    const centerPx = getCellRect(
       row + piece.shape.h * 0.5 - 0.5,
       col + piece.shape.w * 0.5 - 0.5,
     );
 
-    if (totalLines > 0) {
-      comboCount++;
-      movesSinceClear = 0;
-
-      // Clear cells & spawn shatter particles
-      var clearedMap = {};
-      for (const fr of fullRows) {
-        for (var fc = 0; fc < config.GRID_SIZE; fc++) {
-          clearedMap[fr + "," + fc] = board.board[fr][fc];
-        }
-      }
-      for (var ci = 0; ci < fullCols.length; ci++) {
-        var fcol = fullCols[ci];
-        for (var frow = 0; frow < config.GRID_SIZE; frow++) {
-          clearedMap[frow + "," + fcol] = board.board[frow][fcol];
-        }
-      }
-
-      var keys = Object.keys(clearedMap);
-      for (var k = 0; k < keys.length; k++) {
-        var parts = keys[k].split(",");
-        var cr = parseInt(parts[0], 10);
-        var cc = parseInt(parts[1], 10);
-        var cIdx = clearedMap[keys[k]];
-        board.board[cr][cc] = -1;
+    if (result.totalLines > 0) {
+      for (const cell of result.clearedCells) {
         clearFlashes.push({
-          row: cr,
-          col: cc,
-          colorIdx: cIdx,
+          row: cell.row,
+          col: cell.col,
+          colorIdx: cell.colorIdx,
           life: 0.28,
           maxLife: 0.28,
         });
-        spawnCellParticles(cr, cc, cIdx);
+        spawnCellParticles(cell.row, cell.col, cell.colorIdx);
       }
 
-      // Multi-line + Combo scoring
-      var lineBase = totalLines * 10;
-      var multiMult =
-        totalLines === 1
-          ? 1
-          : totalLines === 2
-            ? 1.5
-            : totalLines === 3
-              ? 2.2
-              : 3.0;
-      var comboMult = 1 + (comboCount - 1) * 0.5;
-      var linePoints = Math.round(lineBase * multiMult * comboMult);
-      gained += linePoints;
-
-      // Check All-Clear board bonus
-      var boardEmpty = true;
-      for (var er = 0; er < config.GRID_SIZE; er++) {
-        for (var ec = 0; ec < config.GRID_SIZE; ec++) {
-          if (board.board[er]![ec] !== -1) {
-            boardEmpty = false;
-            break;
-          }
-        }
-        if (!boardEmpty) break;
-      }
-      if (boardEmpty) {
-        gained += 300;
+      if (result.allClear) {
         spawnFloatingText(
           layout.state.boardX + layout.state.boardSize * 0.5,
           layout.state.boardY + layout.state.boardSize * 0.36,
@@ -202,32 +115,28 @@ function main() {
         );
       }
 
-      // Floating callouts
-      var callout = "";
-      var calloutColor = "#ffffff";
-      if (totalLines >= 4) {
+      let callout = "GOOD!";
+      let calloutColor = "#ffffff";
+      if (result.totalLines >= 4) {
         callout = "UNBELIEVABLE!";
         calloutColor = "#ea80fc";
-      } else if (totalLines === 3) {
+      } else if (result.totalLines === 3) {
         callout = "AMAZING!";
         calloutColor = "#00e5ff";
-      } else if (totalLines === 2) {
+      } else if (result.totalLines === 2) {
         callout = "GREAT!";
         calloutColor = "#69f0ae";
-      } else if (comboCount >= 2) {
-        callout = "COMBO x" + comboCount + "!";
+      } else if (nextCombo >= 2) {
+        callout = "COMBO x" + nextCombo + "!";
         calloutColor = "#ffd166";
-      } else {
-        callout = "GOOD!";
-        calloutColor = "#ffffff";
       }
 
       spawnFloatingText(centerPx.x, centerPx.y - 16, callout, calloutColor, 22);
-      if (totalLines >= 2 && comboCount >= 2) {
+      if (result.totalLines >= 2 && nextCombo >= 2) {
         spawnFloatingText(
           centerPx.x,
           centerPx.y + 12,
-          "COMBO x" + comboCount + "!",
+          "COMBO x" + nextCombo + "!",
           "#ffd166",
           18,
         );
@@ -235,28 +144,31 @@ function main() {
       spawnFloatingText(
         centerPx.x,
         centerPx.y - 42,
-        "+" + gained,
+        "+" + pointsEarned,
         "#ffffff",
         17,
       );
 
-      // Micro screen shake
-      if (totalLines >= 2 || comboCount >= 2) {
+      if (result.totalLines >= 2 || nextCombo >= 2) {
         shakeTime = 0.22;
-        shakeIntensity = Math.min(8, 2.5 + totalLines * 1.4 + comboCount * 0.6);
+        shakeIntensity = Math.min(
+          8,
+          2.5 + result.totalLines * 1.4 + nextCombo * 0.6,
+        );
       }
 
-      audio.SFX.clear(totalLines, comboCount);
+      audio.SFX.clear(result.totalLines, nextCombo);
     } else {
-      movesSinceClear++;
-      if (movesSinceClear >= 3) {
-        comboCount = 0;
-      }
       audio.SFX.place();
     }
 
-    addScore(gained);
-    ui.updateComboUI(comboCount);
+    if (isNewBest) {
+      ui.bestEl.textContent = String(session.bestScore);
+    }
+    ui.scoreEl.classList.remove("bump");
+    void ui.scoreEl.offsetWidth;
+    ui.scoreEl.classList.add("bump");
+    ui.updateComboUI(nextCombo);
   }
 
   /* =========================================================
@@ -267,7 +179,7 @@ function main() {
     var rect = getCellRect(row, col);
     var cx = rect.x + rect.size * 0.5;
     var cy = rect.y + rect.size * 0.5;
-    var colObj = config.BLOCK_COLORS[colorIdx] || config.BLOCK_COLORS[0]!;
+    var colObj = BLOCK_COLORS[colorIdx] || BLOCK_COLORS[0]!;
 
     // 4 lightweight particles per cleared cell (keeps 60fps on iPhone 6s)
     for (var i = 0; i < 4; i++) {
@@ -323,65 +235,35 @@ function main() {
          10. INPUT HANDLING (TOUCH + MOUSE, iOS 12 SAFE)
          ========================================================= */
 
-  function startDrag(
-    px: number,
-    py: number,
-    isTouch: boolean,
-    touchId: number | null,
-  ) {
-    if (getGameState() !== "playing" || drag.state.active) return;
-    var slotIdx = drag.findTraySlotHit(px, py);
-    if (slotIdx === -1) return;
-
-    var piece = board.tray[slotIdx]!;
-    board.tray[slotIdx] = null;
-
-    drag.state.active = true;
-    drag.state.slotIndex = slotIdx;
-    drag.state.piece = piece;
-    drag.state.isTouch = isTouch;
-    drag.state.touchId = touchId;
-    drag.state.pointerX = px;
-    drag.state.pointerY = py;
-    drag.state.curX = piece.x;
-    drag.state.curY = piece.y;
-    drag.state.scale = piece.scale;
-    drag.state.liftOffset = 0;
-    // Lift piece upward on touch so finger never obscures target cells
-    drag.state.targetLift = isTouch
-      ? Math.max(76, Math.min(98, layout.state.cellSize * 2.15))
-      : 0;
-    drag.state.hoverValid = false;
-    drag.state.previewRows = [];
-    drag.state.previewCols = [];
-
-    audio.SFX.pickup();
-    drag.updateDragHover();
-  }
-
   function endDrag() {
     if (!drag.state.active) return;
     drag.updateDragHover();
 
     const piece = drag.state.piece!;
-    var slotIdx = drag.state.slotIndex;
+    const slotIdx = drag.state.slotIndex;
 
     if (drag.state.hoverValid) {
-      placePiece(piece, drag.state.hoverRow, drag.state.hoverCol);
+      const outcome = session.playPiece(
+        slotIdx,
+        drag.state.hoverRow,
+        drag.state.hoverCol,
+      );
 
-      // Check if all 3 board.tray slots are now empty
-      var allEmpty = true;
-      for (var i = 0; i < 3; i++) {
-        if (board.tray[i] !== null) {
-          allEmpty = false;
-          break;
-        }
+      if (outcome) {
+        applyPlacementVfx(
+          piece,
+          drag.state.hoverRow,
+          drag.state.hoverCol,
+          outcome,
+        );
       }
+
+      const allEmpty = session.gameBoard.tray.every((slot) => slot === null);
       if (allEmpty) {
-        board.refillTray();
+        session.gameBoard.refillTray();
       }
 
-      updateTrayFitStatus();
+      updateTrayFitStatus(allEmpty);
     } else {
       // Spring back to board.tray slot
       piece.x = drag.state.curX;
@@ -411,7 +293,7 @@ function main() {
       if (e.changedTouches.length > 0 && !drag.state.active) {
         var t = e.changedTouches[0]!;
         var pt = ui.getCanvasPoint(t.clientX, t.clientY);
-        startDrag(pt.x, pt.y, true, t.identifier);
+        drag.startDrag(pt.x, pt.y, true, t.identifier);
       }
     },
     { passive: false },
@@ -464,7 +346,7 @@ function main() {
     if (e.button !== 0) return;
     audio.unlockAudio();
     var pt = ui.getCanvasPoint(e.clientX, e.clientY);
-    startDrag(pt.x, pt.y, false, null);
+    drag.startDrag(pt.x, pt.y, false, null);
   });
 
   window.addEventListener("mousemove", function (e) {
@@ -493,7 +375,7 @@ function main() {
 
   ui.btnRestart.addEventListener("click", function () {
     audio.unlockAudio();
-    if (getScoreState().score > 0 && getGameState() === "playing") {
+    if (session.score > 0 && session.gameState === "playing") {
       ui.restartOverlay.classList.add("visible");
     } else {
       startNewGame();
@@ -515,8 +397,8 @@ function main() {
   });
 
   function showGameOver() {
-    setGameState("gameover");
-    const { bestScore, isNewBest, score } = getScoreState();
+    session.gameState = "gameover";
+    const { bestScore, isNewBest, score } = session;
     ui.finalScoreEl.textContent = String(score);
     ui.finalBestEl.textContent = String(bestScore);
     if (isNewBest && score > 0) {
@@ -528,12 +410,9 @@ function main() {
   }
 
   function startNewGame() {
-    board.initBoard();
-    resetScore();
+    session.newGame();
+    board.initCellAnims();
     displayScore = 0;
-    comboCount = 0;
-    movesSinceClear = 0;
-    setGameState("playing");
     noMovesTimer = 0;
     particles = [];
     floatingTexts = [];
@@ -543,17 +422,16 @@ function main() {
     drag.state.piece = null;
 
     ui.scoreEl.textContent = "0";
-    ui.bestEl.textContent = String(getScoreState().bestScore);
-    ui.updateComboUI(comboCount);
-    board.refillTray();
-    updateTrayFitStatus();
+    ui.bestEl.textContent = String(session.bestScore);
+    ui.updateComboUI(session.comboCount);
+    updateTrayFitStatus(true);
   }
 
   /* =========================================================
          12. UPDATE & RENDER LOOP (60FPS)
          ========================================================= */
   function update(dt: number): void {
-    const { score } = getScoreState();
+    const { score } = session;
     // Smooth score count-up
     if (displayScore < score) {
       var diff = score - displayScore;
@@ -569,7 +447,7 @@ function main() {
     }
 
     // No moves beat before Game Over overlay
-    if (getGameState() === "nomoves") {
+    if (session.gameState === "nomoves") {
       noMovesTimer -= dt;
       if (noMovesTimer <= 0) {
         showGameOver();
@@ -577,8 +455,8 @@ function main() {
     }
 
     // Cell placement bounce recovery
-    for (var r = 0; r < config.GRID_SIZE; r++) {
-      for (var c = 0; c < config.GRID_SIZE; c++) {
+    for (var r = 0; r < GRID_SIZE; r++) {
+      for (var c = 0; c < GRID_SIZE; c++) {
         var ca = board.cellAnims[r]![c]!;
         if (ca.scale > 1.001) {
           ca.scale += (1 - ca.scale) * Math.min(1, dt * 16);
@@ -688,8 +566,8 @@ function main() {
     }
 
     // 2. Draw Empty Slots & Placed Blocks
-    for (var r = 0; r < config.GRID_SIZE; r++) {
-      for (var c = 0; c < config.GRID_SIZE; c++) {
+    for (var r = 0; r < GRID_SIZE; r++) {
+      for (var c = 0; c < GRID_SIZE; c++) {
         var rect = getCellRect(r, c);
 
         // Empty recessed slot
@@ -706,15 +584,15 @@ function main() {
 
         var inPreviewLine = previewRowMap[r] || previewColMap[c];
 
-        if (board.board[r][c] !== -1) {
-          var ca = board.cellAnims[r][c];
+        if (session.gameBoard.board[r]![c] !== -1) {
+          var ca = board.cellAnims[r]![c]!;
           var s = rect.size * ca.scale;
           var offset = (s - rect.size) * 0.5;
           // Signature Block Blast Line-Clear Preview: recolor & glow entire completing row/col!
           var drawColorIdx =
             inPreviewLine && drag.state.piece
               ? drag.state.piece.colorIdx
-              : board.board[r]![c]!;
+              : session.gameBoard.board[r]![c]!;
           drawBevelBlock(
             ui.ctx,
             rect.x - offset,
@@ -747,8 +625,7 @@ function main() {
             rect.size,
             Math.max(3, rect.size * 0.16),
           );
-          ui.ctx.fillStyle =
-            config.BLOCK_COLORS[drag.state.piece.colorIdx]!.glow;
+          ui.ctx.fillStyle = BLOCK_COLORS[drag.state.piece.colorIdx]!.glow;
           ui.ctx.fill();
         }
       }
